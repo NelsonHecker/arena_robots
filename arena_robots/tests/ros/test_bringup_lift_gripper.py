@@ -7,8 +7,8 @@ from arena_robots.Robot import RobotIdentifier
 
 
 @pytest.mark.parametrize("cap", ["lift", "gripper"])
-def test_cap_registers_direct_and_none(cap: str):
-    assert sorted(BRINGUPS[cap].keys()) == ["direct", "none"]
+def test_cap_registers_direct_none_and_scripted(cap: str):
+    assert sorted(BRINGUPS[cap].keys()) == ["direct", "none", "scripted"]
 
 
 @pytest.mark.parametrize(("cap", "kind"), [(cap, kind) for cap in ("lift", "gripper") for kind in ("direct", "none")])

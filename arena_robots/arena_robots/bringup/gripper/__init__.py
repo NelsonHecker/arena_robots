@@ -13,3 +13,10 @@ def _load_direct() -> type[Bringup]:
     from .direct import DirectGripperBringup
 
     return DirectGripperBringup
+
+
+@BRINGUPS["gripper"].register("scripted")
+def _load_scripted() -> type[Bringup]:
+    from .scripted import ScriptedGripperBringup
+
+    return ScriptedGripperBringup

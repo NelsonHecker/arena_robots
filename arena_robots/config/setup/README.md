@@ -65,9 +65,10 @@ field names and cannot be reused as morphology directive keys. A top-level
 individual bare keys. Dotted keys are `<cap>.adapter: <kind>`, `frames.<mount>: <stem>`
 and cap overrides `<cap>.<path>: <value>`. `adapters` values are
 validated against the registered adapter kinds per cap (`mobile`:
-`nav2`, `external`, `manual`, `rosnav_rl`, `drl`, `none`, `test-collision`,
-`arm`: `moveit`, `none`, `lift`: `direct`, `none`, `gripper`: `direct`, `none`, see
+`nav2`, `external`, `scripted`, `manual`, `rosnav_rl`, `drl`, `none`, `test-collision`,
+`arm`: `moveit`, `scripted`, `none`, `lift`: `direct`, `scripted`, `none`, `gripper`: `direct`, `scripted`, `none`, see
 [env/adapters](../../../../arena_runtime/arena_runtime/arena_runtime/env/adapters/README.md)).
+`scripted` exists for `mobile`, `arm`, `gripper` and `lift`: one arena_script driver per cap instance realizes the active phase's `ref` block for that cap. The driver reads the instance's effective caps (cap overrides included), the base driver taking its acceleration from `mobile.acceleration_limits`, else `mobile.limits.acceleration`, else the rate reaching top speed in 0.5 s, and an arm driver also takes the arm's `gestures` overrides. Under `arm: scripted` the reach and gesture handlers hold the action open on the arm driver's status for the active phase, `done` succeeds, `failed` aborts with its error and `idle` aborts as having no reference, all timed on sim time with a 60 s wall-clock backstop for a stalled clock.
 Morphology directives and `frames` are only valid for a robot whose
 `assembly.yaml` defines mounts. Both raise if the model has none.
 

@@ -13,3 +13,10 @@ def _load_direct() -> type[Bringup]:
     from .direct import DirectLiftBringup
 
     return DirectLiftBringup
+
+
+@BRINGUPS["lift"].register("scripted")
+def _load_scripted() -> type[Bringup]:
+    from .scripted import ScriptedLiftBringup
+
+    return ScriptedLiftBringup

@@ -55,3 +55,10 @@ def _load_drl() -> type[Bringup]:
     from .drl import DrlBringup
 
     return DrlBringup
+
+
+@BRINGUPS["mobile"].register("scripted")
+def _load_scripted() -> type[Bringup]:
+    from .scripted import ScriptedBringup
+
+    return ScriptedBringup

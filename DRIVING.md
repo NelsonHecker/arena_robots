@@ -23,7 +23,7 @@ ros2 launch arena_robots bringup.launch.py \
 |---|---|
 | `robot` | Robot name, must match a directory under `arena_robots/robots/` |
 | `namespace` | ROS namespace for all nodes and action endpoints |
-| `bringup` | Nav stack to bring up: `nav2`, `none`, or `external` |
+| `bringup` | Nav stack to bring up: `nav2`, `none`, `external`, or `scripted` (the arena_script driver realizing the active phase's `ref` or its default, see utils/arena_script) |
 | `use_sim_time` | Pass `true` when using Gazebo sim time; `false` for a real-time clock |
 
 ## Drive via ros2 CLI

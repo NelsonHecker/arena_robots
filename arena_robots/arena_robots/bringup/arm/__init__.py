@@ -13,3 +13,10 @@ def _load_moveit() -> type[Bringup]:
     from .moveit import MoveItArmBringup
 
     return MoveItArmBringup
+
+
+@BRINGUPS["arm"].register("scripted")
+def _load_scripted() -> type[Bringup]:
+    from .scripted import ScriptedArmBringup
+
+    return ScriptedArmBringup
