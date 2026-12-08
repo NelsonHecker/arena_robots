@@ -1,0 +1,78 @@
+mobile:
+  odom_frame: odom
+  # The policy tracks lateral velocity: cmd_scale[1] is 2.0 and the trained lin_vel_y range is
+  # [-1.0, 1.0] m/s (unitree_rl_gym 276801e legged_gym/envs/h1/h1_config.py), so holonomy is authored.
+  is_holonomic: true
+
+  # Collision bounding box of the rendered URDF at the standing pose: 0.2800 m heel to toe and
+  # 0.5071 m across the arms. The padding takes the gait's lateral sway and limb swing.
+  footprint: [[0.14, 0.2536], [0.14, -0.2536], [-0.14, -0.2536], [-0.14, 0.2536]]
+  footprint_padding: 0.05
+
+  # The robot has fallen when the base frame drops below half its standing height (z_offset / 2),
+  # or tilts past acos(0.5) = pi/3, the tilt at which a rigid pivot about the foot reaches it.
+  fall:
+    min_height: 0.5131
+    max_roll: 1.0472
+    max_pitch: 1.0472
+
+  # Half the trained command ranges of h1_config.py (lin_vel_x, lin_vel_y, ang_vel_yaw all
+  # [-1.0, 1.0]), so the planner stays inside the trained envelope with headroom. Acceleration
+  # reaches the top speed within one gait period of 0.8 s: 0.5 / 0.8 = 0.625.
+  limits:
+    velocity: {linear: [-0.5, 0.5], lateral: [-0.5, 0.5], angular: [-0.5, 0.5]}
+    acceleration: {linear: 0.625, lateral: 0.625, angular: 0.625}
+
+  velocity_limits:
+    linear: [-0.5, 0.5]
+    lateral: [-0.5, 0.5]
+    angular: [-0.5, 0.5]
+
+  acceleration_limits:
+    linear: 0.625
+    lateral: 0.625
+    angular: 0.625
+
+  planar:
+    gain: {linear: 1.0, lateral: 1.0, angular: 1.0}
+    lag: 0.25
+    traction: .inf
+    timeout: 0.5
+
+  # The shared discrete action table, every entry inside mobile.limits above.
+  actions:
+    discrete:
+      - {name: move_forward, linear: 0.3, angular: 0.0}
+      - {name: move_backward, linear: -0.15, angular: 0.0}
+      - {name: strafe_left, linear: 0.0, lateral: 0.2, angular: 0.0}
+      - {name: strafe_right, linear: 0.0, lateral: -0.2, angular: 0.0}
+      - {name: turn_left, linear: 0.15, angular: 0.35}
+      - {name: turn_right, linear: 0.15, angular: -0.35}
+      - {name: turn_strong_left, linear: 0.0, angular: 0.5}
+      - {name: turn_strong_right, linear: 0.0, angular: -0.5}
+      - {name: stop, linear: 0.0, angular: 0.0}
+
+  nav2:
+    local_observation:
+      include: [mid360_points]
+      min_obstacle_height: 0.25
+    global_observation:
+      include: [mid360_points]
+      min_obstacle_height: 0.25
+      obstacle_max_range: 5.0
+      raytrace_max_range: 12.0
+
+# The walking policy's servo gains (deploy/deploy_mujoco/configs/h1.yaml kps/kds) and the armature
+# and friction loss of the model it walks on (resources/robots/h1/h1.xml default joint class).
+drives:
+  source: https://github.com/unitreerobotics/unitree_rl_gym/tree/276801e46c5d433564f24658bac64f254b7d2d4b
+  left_hip_yaw_joint: {kp: 150.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_hip_roll_joint: {kp: 150.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_hip_pitch_joint: {kp: 150.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_knee_joint: {kp: 200.0, kd: 4.0, armature: 0.01, frictionloss: 0.1}
+  left_ankle_joint: {kp: 40.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_hip_yaw_joint: {kp: 150.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_hip_roll_joint: {kp: 150.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_hip_pitch_joint: {kp: 150.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_knee_joint: {kp: 200.0, kd: 4.0, armature: 0.01, frictionloss: 0.1}
+  right_ankle_joint: {kp: 40.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}

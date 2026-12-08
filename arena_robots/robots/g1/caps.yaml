@@ -1,0 +1,76 @@
+mobile:
+  odom_frame: odom
+  # The learned walking policy tracks lateral velocity; nothing in the URDF or control
+  # config says so, so holonomy is authored.
+  is_holonomic: true
+
+  # The URDF collision of the base is the pelvis alone; the robot spans 0.45 m across the
+  # arms and 0.20 m from heel to toe. The padding takes the gait's lateral sway and limb swing.
+  footprint: [[0.10, 0.225], [0.10, -0.225], [-0.10, -0.225], [-0.10, 0.225]]
+  footprint_padding: 0.05
+
+  # The robot has fallen when the base frame drops below min_height above the floor, or
+  # rolls or pitches beyond max_roll or max_pitch.
+  fall:
+    min_height: 0.5
+    max_roll: 0.8
+    max_pitch: 0.8
+
+  limits:
+    velocity: {linear: [-0.5, 0.5], lateral: [-0.3, 0.3], angular: [-0.5, 0.5]}
+    acceleration: {linear: 1.0, lateral: 1.0, angular: 1.0}
+
+  velocity_limits:
+    linear: [-0.5, 0.5]
+    lateral: [-0.3, 0.3]
+    angular: [-0.5, 0.5]
+
+  acceleration_limits:
+    linear: 1.0
+    lateral: 1.0
+    angular: 1.0
+
+  planar:
+    gain: {linear: 1.0, lateral: 1.0, angular: 1.0}
+    lag: 0.25
+    traction: .inf
+    timeout: 0.5
+
+  actions:
+    discrete:
+      - {name: move_forward, linear: 0.3, angular: 0.0}
+      - {name: move_backward, linear: -0.15, angular: 0.0}
+      - {name: strafe_left, linear: 0.0, lateral: 0.2, angular: 0.0}
+      - {name: strafe_right, linear: 0.0, lateral: -0.2, angular: 0.0}
+      - {name: turn_left, linear: 0.15, angular: 0.35}
+      - {name: turn_right, linear: 0.15, angular: -0.35}
+      - {name: turn_strong_left, linear: 0.0, angular: 0.5}
+      - {name: turn_strong_right, linear: 0.0, angular: -0.5}
+      - {name: stop, linear: 0.0, angular: 0.0}
+
+  nav2:
+    local_observation:
+      include: [mid360_points]
+      min_obstacle_height: 0.25
+    global_observation:
+      include: [mid360_points]
+      min_obstacle_height: 0.25
+      obstacle_max_range: 5.0
+      raytrace_max_range: 12.0
+
+# The walking policy's servo gains (deploy/deploy_mujoco/configs/g1.yaml) and the armature and
+# friction loss of the model it walks on (resources/robots/g1_description/g1_12dof.xml).
+drives:
+  source: https://github.com/unitreerobotics/unitree_rl_gym/tree/276801e46c5d433564f24658bac64f254b7d2d4b
+  left_hip_pitch_joint: {kp: 100.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_hip_roll_joint: {kp: 100.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_hip_yaw_joint: {kp: 100.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_knee_joint: {kp: 150.0, kd: 4.0, armature: 0.01, frictionloss: 0.1}
+  left_ankle_pitch_joint: {kp: 40.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  left_ankle_roll_joint: {kp: 40.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_hip_pitch_joint: {kp: 100.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_hip_roll_joint: {kp: 100.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_hip_yaw_joint: {kp: 100.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_knee_joint: {kp: 150.0, kd: 4.0, armature: 0.01, frictionloss: 0.1}
+  right_ankle_pitch_joint: {kp: 40.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}
+  right_ankle_roll_joint: {kp: 40.0, kd: 2.0, armature: 0.01, frictionloss: 0.1}

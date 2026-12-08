@@ -1,0 +1,11 @@
+robot_model: h1_2
+base_frame: pelvis
+# Pelvis height at which the lowest foot collision mesh touches the floor in the standing pose of
+# urdf/base_hw/h1_2.ros2_control.urdf: the ankle-roll meshes' lowest corners reach z = -1.015118 m
+# in the pelvis frame at the policy's default angles (CT-01).
+z_offset: 1.0151
+control:
+  mode: ros2_control
+  config: package://arena_robots/robots/h1_2/control.yaml
+  # The locomotion sidecar reads the raw cmd_vel (Twist), so the stamped output is unused.
+  cmd_vel_topic: cmd_vel_stamped

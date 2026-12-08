@@ -1,0 +1,35 @@
+# prefix: "" because control.yaml, caps.yaml and the policy contract name the unprefixed joints.
+# The lidar and the IMU mount on the URDF frames the description itself carries, at zero offset.
+# The D435 component needs a realsense body frame (x along the lens, y left, z up), while the
+# URDF's d435_left_imager_link is an optical frame (x right, y down, z along the lens); the
+# mount carries the conversion, so the camera aims where the description points it.
+prefix: ""
+mounts:
+  mid360:
+    parent: mid360_link
+    xyz: [0, 0, 0]
+    rpy: [0, 0, 0]
+    accepts: [lidar]
+  head_d435:
+    parent: d435_left_imager_link
+    xyz: [0, 0, 0]
+    rpy: [1.5707963267948966, -1.5707963267948966, 0.0]
+    accepts: [camera]
+  imu:
+    parent: imu_link
+    xyz: [0, 0, 0]
+    rpy: [0, 0, 0]
+    accepts: [imu]
+defaults:
+  lidar:
+    - variant: mid360
+      mount: mid360
+  camera:
+    - variant: d435_depth
+      mount: head_d435
+      params: {camera: head_camera}
+  imu:
+    - variant: arena_default
+      mount: imu
+      params: {frame: imu_sensor_link, update_rate: 100}
+policy: rl_gym

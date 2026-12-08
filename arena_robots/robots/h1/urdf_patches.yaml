@@ -1,0 +1,10 @@
+# The realsense2_description D435 body carries a vendored inertia tensor whose trace is 74
+# times that of its 0.025 x 0.09 x 0.025 m box collision, so the camera weighs far too much
+# about its own centre. Nothing else in the rendered definition needs correction: the
+# vendored links' collisions that are placeholder-sized for their inertia are replaced by
+# the link mesh in urdf/h1.urdf.xacro, not patched here.
+patches:
+  - link: head_camera_link
+    inertia: from_collision
+    reason: the vendor camera inertia tensor has 74 times the trace of its 0.025 x 0.09 x 0.025 m box collision
+    source: the closed-form tensor of the link's box collision

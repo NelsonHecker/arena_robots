@@ -1,0 +1,10 @@
+robot_model: g1
+base_frame: pelvis
+# Pelvis height at which the lowest foot contact sphere touches the floor in the standing pose
+# of urdf/base_hw/g1.ros2_control.urdf (forward kinematics of the rendered URDF, CT-01).
+z_offset: 0.784
+control:
+  mode: ros2_control
+  config: package://arena_robots/robots/g1/control.yaml
+  # The locomotion sidecar reads the raw cmd_vel (Twist), so the stamped output is unused.
+  cmd_vel_topic: cmd_vel_stamped

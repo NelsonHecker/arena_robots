@@ -1,0 +1,34 @@
+# prefix: "" because control.yaml, caps.yaml and the policy contract name the unprefixed joints.
+# Each mount sits on the sensor frame the URDF itself carries, at zero offset. The camera takes
+# its own name because realsense2_description names the camera body "<camera>_link", which
+# would clash with the URDF's d435_link.
+prefix: ""
+mounts:
+  mid360:
+    parent: mid360_link
+    xyz: [0, 0, 0]
+    rpy: [0, 0, 0]
+    accepts: [lidar]
+  head_d435:
+    parent: d435_link
+    xyz: [0, 0, 0]
+    rpy: [0, 0, 0]
+    accepts: [camera]
+  imu:
+    parent: imu_in_pelvis
+    xyz: [0, 0, 0]
+    rpy: [0, 0, 0]
+    accepts: [imu]
+defaults:
+  lidar:
+    - variant: mid360
+      mount: mid360
+  camera:
+    - variant: d435_depth
+      mount: head_d435
+      params: {camera: head_camera}
+  imu:
+    - variant: arena_default
+      mount: imu
+      params: {frame: imu_sensor_link, update_rate: 100}
+policy: rl_gym

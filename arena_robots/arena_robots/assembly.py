@@ -151,6 +151,7 @@ class AssemblySpec:
     defaults: dict[str, list[DefaultPart]] = attrs.field(factory=dict)
     power: PowerSpec | None = None
     prefix: str = 'robot_'
+    policy: str | None = None
     """Frame-templating prefix for ``catalog.render_effective_sensors`` (mount frames
     render as ``${prefix}${mount}_link``). Defaults to ``robot_`` (the Robotnik-family
     convention rbtheron/rbrobout/rbvogui all share); a chassis with no such convention
@@ -206,7 +207,9 @@ class AssemblySpec:
 
         power_raw = data.get('power')
         power = PowerSpec.parse(power_raw) if power_raw is not None else None
-        return cls(mounts=mounts, defaults=defaults, power=power, prefix=str(data.get('prefix', 'robot_')))
+        policy_raw = data.get('policy')
+        policy = str(policy_raw) if policy_raw is not None else None
+        return cls(mounts=mounts, defaults=defaults, power=power, prefix=str(data.get('prefix', 'robot_')), policy=policy)
 
 
 @attrs.define

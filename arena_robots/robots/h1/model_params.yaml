@@ -1,0 +1,12 @@
+robot_model: h1
+base_frame: pelvis
+# Pelvis height at which the lowest foot collision box face touches the floor in the standing
+# pose of urdf/base_hw/h1.ros2_control.urdf: forward kinematics of the rendered URDF at the
+# policy's default angles puts the ankle boxes' lowest corner at z = -1.026228 m in the
+# pelvis frame (CT-01). The deploy model's own spawn height is 1.05 m at the zero pose.
+z_offset: 1.0262
+control:
+  mode: ros2_control
+  config: package://arena_robots/robots/h1/control.yaml
+  # The locomotion sidecar reads the raw cmd_vel (Twist), so the stamped output is unused.
+  cmd_vel_topic: cmd_vel_stamped
