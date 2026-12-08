@@ -1,0 +1,16 @@
+[project]
+name = "arena_legged"
+version = "0.1.0"
+dependencies = [
+    "numpy",
+    "onnxruntime>=1.26.0",
+    "pyyaml",
+    "torch",
+]
+dynamic = ["description", "license", "maintainers", "scripts"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

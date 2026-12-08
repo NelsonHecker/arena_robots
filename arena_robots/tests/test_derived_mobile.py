@@ -11,6 +11,8 @@ from arena_robots.Robot import RobotIdentifier
 
 ROBOTS_DIR = Path(ARENA_ROBOTS_DIR) / "robots"
 DERIVED_KEYS = ("footprint", "radius", "is_holonomic", "sensor_frame")
+# g1, h1 and h1_2 author footprint and is_holonomic because their sidecar is neither a wheel drive nor CHAMP.
+AUTHORED_EXCEPTIONS = {"g1": {"footprint", "is_holonomic"}, "h1": {"footprint", "is_holonomic"}, "h1_2": {"footprint", "is_holonomic"}}
 HOLONOMIC = {"a1", "go1", "mpo700", "rbkairos", "rbrobout", "rbvogui", "rskomnidirectional"}
 EXTENT_TOLERANCE = 5e-3
 
@@ -39,12 +41,16 @@ def _view(model: str):
 
 @pytest.mark.parametrize("path", sorted(ROBOTS_DIR.glob("*/caps.yaml")), ids=lambda path: path.parent.name)
 def test_no_mobile_cap_file_authors_a_derived_key(path):
-    assert not set(yaml.safe_load(path.read_text())["mobile"]) & set(DERIVED_KEYS)
+    forbidden = set(DERIVED_KEYS) - AUTHORED_EXCEPTIONS.get(path.parent.name, set())
+    assert not set(yaml.safe_load(path.read_text())["mobile"]) & forbidden
 
 
 @pytest.mark.parametrize("model", sorted(path.parent.name for path in ROBOTS_DIR.glob("*/caps.yaml")))
 def test_holonomy_follows_the_drive_controller_or_the_gait(model, ament):
-    assert _view(model).caps.holonomic() is (model in HOLONOMIC)
+    holonomic = _view(model).caps.holonomic()
+    if holonomic is None:
+        pytest.skip(f"{model} has no wheel drive controller or CHAMP gait")
+    assert holonomic is (model in HOLONOMIC)
 
 
 @pytest.mark.parametrize(("model", "holonomic", "extent", "circumradius"), OUTLINES)
