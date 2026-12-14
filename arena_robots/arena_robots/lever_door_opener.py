@@ -16,11 +16,13 @@ from moveit_msgs.srv import ServoCommandType
 from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.task import Future
 from rclpy.time import Time
 from ros_gz_interfaces.msg import Contacts
 from std_srvs.srv import Trigger
-from tf2_ros import Buffer, TransformException, TransformListener
+from tf2_msgs.msg import TFMessage
+from tf2_ros import Buffer, TransformException
 
 
 def _wrap(angle: float) -> float:
@@ -54,6 +56,7 @@ class LeverDoorOpener(Node):
         super().__init__("lever_door_opener", parameter_overrides=[Parameter("use_sim_time", value=True), *parameter_overrides])
 
         robot_ns = declare(self, Param[str]("robot_namespace", "/arena/env_0/arena_env_node/ridgeback", "ROS namespace of the robot.")).value.rstrip("/")
+        tf_ns = declare(self, Param[str]("tf_namespace", "/arena/env_0", "Namespace of the environment's tf and tf_static topics, empty for the global ones.")).value.rstrip("/")
         env_prefix = declare(self, Param[str]("env_frame_prefix", "env_0", "Environment TF prefix.")).value.strip("/")
         robot_prefix = declare(self, Param[str]("robot_frame_prefix", "env_0/ridgeback", "Robot TF frame prefix.")).value.strip("/")
 
@@ -85,7 +88,8 @@ class LeverDoorOpener(Node):
         self.create_service(Trigger, "~/stop", self._on_stop)
 
         self._tf = Buffer()
-        self._tf_listener = TransformListener(self._tf, self)
+        self.create_subscription(TFMessage, f"{tf_ns}/tf", self._on_tf, 100)
+        self.create_subscription(TFMessage, f"{tf_ns}/tf_static", self._on_tf_static, QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self._timer = self.create_timer(0.02, self._tick)
 
         self._phase = Phase.IDLE
@@ -118,6 +122,14 @@ class LeverDoorOpener(Node):
         result = future.result()
         if result is None or not result.success:
             self._abort("servo refused the twist command type")
+
+    def _on_tf(self, msg: TFMessage) -> None:
+        for transform in msg.transforms:
+            self._tf.set_transform(transform, "default_authority")
+
+    def _on_tf_static(self, msg: TFMessage) -> None:
+        for transform in msg.transforms:
+            self._tf.set_transform_static(transform, "default_authority")
 
     def _on_contact(self, msg: Contacts) -> None:
         self._contact_data = True

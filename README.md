@@ -83,6 +83,7 @@ any launch file: start it by hand next to a running env, then trigger it.
 | Parameter | Default | Meaning |
 | --- | --- | --- |
 | `robot_namespace` | `/arena/env_0/arena_env_node/ridgeback` | namespace of the robot's `cmd_vel`, `servo_node` and `arm/contact` |
+| `tf_namespace` | `/arena/env_0` | namespace of the env's `tf` and `tf_static` topics, empty for the global ones under `env.tf:=global` |
 | `env_frame_prefix` | `env_0` | TF prefix of the env, the default `reference_frame` is `<prefix>/map` |
 | `robot_frame_prefix` | `env_0/ridgeback` | TF prefix of the robot, the defaults of `ee_frame` (`arm_tool0`) and `base_frame` (`base_link`) hang off it |
 | `door_x`, `door_y`, `door_yaw` | `8.0`, `2.0`, `0.0` | center of the door opening and the direction it opens in, in `reference_frame` |

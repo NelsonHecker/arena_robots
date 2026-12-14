@@ -14,7 +14,7 @@ from rclpy.parameter import Parameter
 from ros_gz_interfaces.msg import Contact, Contacts, JointWrench
 from rosgraph_msgs.msg import Clock
 from std_srvs.srv import Trigger
-from tf2_ros import TransformBroadcaster
+from tf2_msgs.msg import TFMessage
 
 ROBOT_NS = "/arena/env_0/arena_env_node/ridgeback"
 MAP = "env_0/map"
@@ -59,7 +59,7 @@ class Rig(Node):
         self.after_step: Callable[[Rig], None] = lambda rig: None
         self._clock = self.create_publisher(Clock, "/clock", 10)
         self._contact = self.create_publisher(Contacts, f"{ROBOT_NS}/arm/contact", 10)
-        self._tf = TransformBroadcaster(self)
+        self._tf = self.create_publisher(TFMessage, "/arena/env_0/tf", 100)
         self.create_subscription(Twist, f"{ROBOT_NS}/cmd_vel", self._on_base_cmd, 10)
         self.create_subscription(TwistStamped, f"{ROBOT_NS}/servo_node/delta_twist_cmds", self._on_arm_cmd, 10)
         if servo_accepts is not None:
@@ -117,7 +117,7 @@ class Rig(Node):
         stamp = Clock()
         stamp.clock.sec, stamp.clock.nanosec = divmod(self.ns, 1_000_000_000)
         self._clock.publish(stamp)
-        self._tf.sendTransform([self._transform("env_0/ridgeback/base_link", MAP, (self.base[0], self.base[1], 0.0), self.base[2], stamp), self._transform("env_0/ridgeback/arm_tool0", self.ee_parent, self.ee, 0.0, stamp)])
+        self._tf.publish(TFMessage(transforms=[self._transform("env_0/ridgeback/base_link", MAP, (self.base[0], self.base[1], 0.0), self.base[2], stamp), self._transform("env_0/ridgeback/arm_tool0", self.ee_parent, self.ee, 0.0, stamp)]))
         force = self.force(self) if self.force is not None else None
         if force is not None:
             contacts = Contacts()
