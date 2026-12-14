@@ -1,6 +1,6 @@
 """MoveIt arm adapter launch."""
 
-from arena_robots.moveit_factory import build_moveit_params
+from arena_robots.moveit_factory import build_moveit_params, build_servo_params
 from arena_robots.request import InstanceRequest
 from launch import LaunchDescription
 from launch.actions import OpaqueFunction
@@ -43,6 +43,21 @@ def generate_launch_description():
             ],
         )
 
-        return [PushRosNamespace(ns), move_group]
+        actions = [PushRosNamespace(ns), move_group]
+        servo_params = build_servo_params(robot_name, tf_prefix=tf_prefix, request=request, instance=instance_name)
+        if servo_params is not None:
+            actions.append(
+                Node(
+                    package="moveit_servo",
+                    executable="servo_node",
+                    output="screen",
+                    parameters=[
+                        moveit_params,
+                        {"moveit_servo": servo_params},
+                        {"use_sim_time": sim},
+                    ],
+                )
+            )
+        return actions
 
     return LaunchDescription([*ld_items, OpaqueFunction(function=launch_setup)])
