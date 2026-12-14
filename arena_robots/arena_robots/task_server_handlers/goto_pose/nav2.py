@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import math
 from typing import TYPE_CHECKING
 
@@ -88,7 +89,7 @@ class GotoPoseHandlerNav2(TaskHandler[GotoPose.Goal, GotoPose.Feedback, GotoPose
         node.create_subscription(TwistStamped, str(bringup.namespace("cmd_vel_smoothed")), self._on_behavior_output, 10)
         node.create_subscription(GoalStatusArray, self._follow_path_status, self._on_follow_path_status, qos_profile_action_status_default)
         for name in _DRIVING_BEHAVIORS:
-            node.create_subscription(GoalStatusArray, self._behavior_status(name), lambda msg, name=name: self._on_behavior_status(name, msg), qos_profile_action_status_default)
+            node.create_subscription(GoalStatusArray, self._behavior_status(name), functools.partial(self._on_behavior_status, name), qos_profile_action_status_default)
         node.create_timer(_PRODUCER_CHECK_S, self._check_producers, clock=Clock())
 
     def _behavior_status(self, name: str) -> str:
@@ -128,9 +129,11 @@ class GotoPoseHandlerNav2(TaskHandler[GotoPose.Goal, GotoPose.Feedback, GotoPose
             return
         self._stamp = msg.header.stamp
         if not self._gating:
+            executor = self._node.executor
+            assert executor is not None
             self._gating = True
             self._acquiring = True
-            self._node.executor.create_task(self._gate())
+            executor.create_task(self._gate())
         elif not self._acquiring:
             self._beat.pulse(self._stamp)
 
