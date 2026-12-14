@@ -4,6 +4,10 @@ A robot is a directory under `arena_robots/arena_robots/robots/<name>/`. The
 directory name is the robot's canonical identifier: task_generator, launch
 files, and the `arena feature robots` CLI all look robots up by this name.
 
+A robot with a public description comes in through the import tools of the `robots` MCP domain,
+see [IMPORTING.md](IMPORTING.md). They fetch the description with its attribution, check the
+definition, drive the robot in every installed simulator and return the commands that land it.
+
 ## Required files
 
 ```
@@ -570,6 +574,8 @@ for a `whole_body` policy. `RobotCaps.snapshot()` records the variant under `req
 | `launch/` | robot-specific launch files (e.g. nav2 overrides) |
 | `launch/bringup.launch.py` | per-robot sidecar (a legged robot's gait controller, `cmd_vel` to joint trajectories), included by `RobotManager` once per spawn inside the robot namespace in every simulator, gated only on the file existing, with launch arguments `base_frame`, `use_sim_time` and the required `urdf_path`, the served URDF of the instance (the CHAMP bringups of `a1` and `go1` read their robot description from it and also require `joints_map`, `links_map` and `gait_config`), and for an instance with a policy variant also `odom_frame` (the instance's odometry frame, which the scan projector levels against at the `model_params.yaml` `z_offset` until it resolves), `policy` (the assembly default when empty), `contract_path`, `sim_tick_s` (the simulator exchange step the variant's `control_dt_s` must be a whole multiple of) and `run_policy` (false where the simulator drives the base and not the legs). The Unitree humanoids' files are wrappers that only name their robot for the shared `arena_legged.bringup.legged_bringup_description(robot)` |
 | `README.md` | free-form robot docs (upstream references, env vars, etc.) |
+| `urdf/upstream/` | the description of an imported robot at its paths in the source repo, written by `robots_fetch` and included by `urdf/<name>.urdf.xacro` |
+| `ATTRIBUTION.yaml`, `meshes/ATTRIBUTION.yaml` | per source package of an imported robot the repo, commit, license with its verdict, authors and file hashes, one file for the description and one for the meshes. Where `meshes/` is a submodule of the source repo the second is `ATTRIBUTION.meshes.yaml` in the robot directory. `LICENSE.<package>` beside each is the license text |
 
 ## Meshes
 
@@ -586,7 +592,7 @@ their URDFs reference `package://jackal_description/…` etc., supplied by
 
 ## Checklist
 
-1. `mkdir -p arena_robots/arena_robots/robots/<name>/caps`
+1. `mkdir -p arena_robots/arena_robots/robots/<name>`
 2. Write `model_params.yaml` (minimal identity), `control.yaml`.
 3. Write `caps.yaml` with a `mobile` section if the robot has a base (`drive: false` for one that
    only seats it, such as `fr3`), a robot without one is immobile. Add `arm` and/or `lift` sections
