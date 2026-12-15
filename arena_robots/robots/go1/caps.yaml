@@ -93,3 +93,17 @@ acoustics:
   sigma_base: 1.2
   sigma_dynamic: 1.0
   sigma_no_effort: 1.0
+
+drives:
+  FL_hip_joint: {kp: 200.0, kd: 5.0}
+  FL_thigh_joint: {kp: 200.0, kd: 5.0}
+  FL_calf_joint: {kp: 200.0, kd: 5.0}
+  FR_hip_joint: {kp: 200.0, kd: 5.0}
+  FR_thigh_joint: {kp: 200.0, kd: 5.0}
+  FR_calf_joint: {kp: 200.0, kd: 5.0}
+  RL_hip_joint: {kp: 200.0, kd: 5.0}
+  RL_thigh_joint: {kp: 200.0, kd: 5.0}
+  RL_calf_joint: {kp: 200.0, kd: 5.0}
+  RR_hip_joint: {kp: 200.0, kd: 5.0}
+  RR_thigh_joint: {kp: 200.0, kd: 5.0}
+  RR_calf_joint: {kp: 200.0, kd: 5.0}

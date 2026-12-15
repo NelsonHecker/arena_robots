@@ -54,12 +54,12 @@ def test_position_drives_skip_velocity_commanded_joints():
     assert set(urdf_facts.position_drives(_URDF)) == {"shoulder", "lift"}
 
 
-def test_go1_drives_cover_every_leg_joint_at_the_derived_gains(xacro):
+def test_go1_drives_cover_every_leg_joint_at_the_authored_gains(xacro):
     drives = _go1().drives
     assert drives is not None
     assert sorted(drives.raw) == sorted(_LEG_JOINTS)
     calf = drives.joint("FL_calf_joint")
-    assert (calf.kp, calf.kd, calf.effort, calf.command) == (pytest.approx(3555.0), pytest.approx(177.75), pytest.approx(35.55), "position")
+    assert (calf.kp, calf.kd, calf.effort, calf.command) == (pytest.approx(200.0), pytest.approx(5.0), pytest.approx(35.55), "position")
 
 
 def test_go1_drive_overrides_reach_every_leg_joint(xacro):
@@ -68,9 +68,10 @@ def test_go1_drive_overrides_reach_every_leg_joint(xacro):
     assert drives is not None
     assert drives.commanded_by("effort") == list(drives.raw)
     assert drives.joint("FR_hip_joint").kp == 20.0
-    assert drives.joint("FL_calf_joint").kd == pytest.approx(355.5)
+    assert drives.joint("FL_calf_joint").kd == pytest.approx(10.0)
     assert caps.provenance("drives.FR_hip_joint.kp") == "override"
-    assert _go1().provenance("drives.FR_hip_joint.kp") == "urdf"
+    assert _go1().provenance("drives.FR_hip_joint.kp") == "file"
+    assert _go1().provenance("drives.FR_hip_joint.effort") == "urdf"
 
 
 def test_drive_overrides_reject_an_unknown_command_and_joint(xacro):
@@ -88,7 +89,7 @@ def test_drive_gains_reach_gazebo_only_in_effort_mode(xacro):
 
 def test_drives_are_listed_as_override_paths(xacro):
     paths = {path.path: path for path in override_paths(_go1())}
-    assert paths["drives.FL_hip_joint.kp"].provenance == "urdf"
+    assert paths["drives.FL_hip_joint.kp"].provenance == "file"
     assert "flatsim" not in paths["drives.FL_hip_joint.command"].simulators
 
 
@@ -99,7 +100,7 @@ def test_served_urdf_carries_the_gains_and_swaps_effort_commanded_joints(xacro):
     root = ET.fromstring(caps.served_urdf(drives=drives.all()).path.read_text())
     joints = {joint.get("name"): joint for control in root.iter("ros2_control") for joint in control.findall("joint")}
     calf, thigh = joints["FL_calf_joint"], joints["FL_thigh_joint"]
-    assert {param.get("name"): float(param.text or "") for param in calf.findall("param")} == {"kp": 30.0, "kd": pytest.approx(177.75), "effort": pytest.approx(35.55)}
+    assert {param.get("name"): float(param.text or "") for param in calf.findall("param")} == {"kp": 30.0, "kd": 5.0, "effort": pytest.approx(35.55)}
     assert [command.get("name") for command in calf.findall("command_interface")] == ["effort"]
     assert [command.get("name") for command in thigh.findall("command_interface")] == ["position"]
 
