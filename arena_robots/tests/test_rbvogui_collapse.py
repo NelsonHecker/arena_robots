@@ -66,10 +66,10 @@ class TestRbvoguiPlusIsRbvoguiWithArm:
         assert joints == base_joints | set(ARM_JOINTS)
         assert [plugin.text for plugin in tags[0].iter("plugin")] == ["gz_ros2_control/GazeboSimSystem"]
 
-    def test_arm_adds_no_gz_sensors(self, rendered: tuple[ET.Element, ET.Element]) -> None:
+    def test_arm_adds_only_its_wrist_contact_sensor(self, rendered: tuple[ET.Element, ET.Element]) -> None:
         plus, base = rendered
 
         def inventory(root: ET.Element) -> set[tuple[str, str]]:
             return {(sensor.get("name", ""), sensor.get("type", "")) for gz in root.iter("gazebo") for sensor in gz.findall("sensor")}
 
-        assert inventory(plus) == inventory(base)
+        assert inventory(plus) == inventory(base) | {("robot_arm_tool_contact", "contact")}
