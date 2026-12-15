@@ -320,6 +320,16 @@ def _render_xacro(view: RobotView, resolved: ResolvedAssembly | None, xacro_args
         Path(wrapper.name).unlink()
 
 
+def default_morphology(view: RobotView) -> str | None:
+    """The default assembly rendered as tests/golden keeps it, ``None`` for a robot without an assembly."""
+    resolved = view._resolved({})
+    if resolved is None:
+        return None
+    root = _render_xacro(view, resolved, {})
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode") + "\n"
+
+
 def _control_joints(view: RobotView, resolved: ResolvedAssembly | None) -> list[dict[str, object]]:
     from arena_robots.catalog import Catalog, render_control_joints
 

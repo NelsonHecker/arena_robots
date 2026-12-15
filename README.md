@@ -6,6 +6,8 @@ consume lives here.
 
 ## Guides
 
+- [Importing a robot](arena_robots/IMPORTING.md): from a public URDF to a
+  robot that drives in every installed simulator, with the `robots_*` MCP tools.
 - [Adding a robot](arena_robots/robots/README.md): directory layout, required
   YAMLs, how meshes are fetched, validation.
 - [Navigation adapters](arena_robots/launch/adapters/README.md): Adapter ABC,
