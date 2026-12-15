@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
+import os
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -11,7 +13,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
 import yaml
 from pydantic import Field
 
-from arena_mcp.core import JOBS, LATCHED, RELIABLE, ROS, SENSOR, Domain, ToolError, cli, current_episode, env_reference, episode_records, fleet, media, msgs, robot_ns, tg
+from arena_mcp.core import JOBS, LATCHED, RELIABLE, ROS, SENSOR, Domain, ToolError, cli, current_episode, data_dir, env_reference, episode_records, fleet, media, msgs, proc, robot_ns, tg
 from arena_mcp.core.envs import SUBMIT_TASK_TIMEOUT_S
 from arena_mcp.core.jobs import RUNNING
 
@@ -22,7 +24,7 @@ if TYPE_CHECKING:
     from geometry_msgs.msg import PoseStamped
     from sensor_msgs.msg import LaserScan
 
-    from arena_mcp.core import JobHandle
+    from arena_mcp.core import Job, JobHandle
     from arena_robots.caps import ArmSpec, RobotCaps
     from arena_robots.request import InstanceRequest
     from arena_robots.Robot import RobotView
@@ -31,7 +33,8 @@ if TYPE_CHECKING:
 
 domain = Domain(
     "robots",
-    """Robot models and live robots: catalog, definitions and validation offline, fleet, task actions, velocity commands, pose, sensors, scans, cameras and power in a running env.
+    """Robot models and live robots: catalog, definitions, validation and import of new robots offline, fleet, task actions, velocity commands, pose, sensors, scans, cameras and power in a running env.
+    A new robot comes in through robots_guide, robots_fetch, robots_write, robots_check, robots_preflight and robots_unroll, in that order.
     Live tools take env_id and robot, both optional when only one exists (robots_fleet lists them).
     robots_lift and robots_gripper command the lift and gripper adapters and return the clamped value they sent, without waiting for the joint to arrive.
     robots_goto, robots_reach, robots_gesture and robots_drive return a job: poll jobs_status for feedback, stop with jobs_cancel, which cancels the goal.
@@ -347,6 +350,200 @@ def robots_definition_resource(model: str) -> dict[str, Any]:
     return robots_definition(model)
 
 
+def _robots_dir() -> Path:
+    """The robot directories of the checkout the server runs from."""
+    return cli.arena_dir() / "arena_robots" / "arena_robots" / "robots"
+
+
+def _import_findings(model: str) -> list[dict[str, Any]]:
+    from ament_index_python.packages import get_package_share_path
+
+    from arena_robots.importing.attribution import imported
+    from arena_robots.importing.findings import Finding, findings, gazebo
+
+    found = findings(_robots_dir() / model, get_package_share_path("arena_robots") / "robots" / model)
+    if imported(_robots_dir() / model) and model in _models():
+        try:
+            found += gazebo(_view(model).effective_caps({}).rendered_urdf())
+        except Exception as exc:
+            found.append(Finding("import.urdf", "error", f"the URDF does not render: {_error(exc)}", "fix the wrapper or the fetched file with robots_write"))
+    return [_finding(model, finding.check, finding.message, finding.severity, fix=finding.fix) for finding in found]
+
+
+def _import_error(exc: Exception) -> ToolError:
+    from arena_robots.importing import RobotImportError
+
+    return ToolError(str(exc), hint=exc.hint if isinstance(exc, RobotImportError) else None)
+
+
+RobotKind = Literal["wheeled", "quadruped", "humanoid", "arm", "gripper"]
+
+_EXAMPLES: dict[str, list[str]] = {
+    "wheeled": ["jackal", "turtlebot", "husky", "ridgeback", "rskomnidirectional", "f1tenth"],
+    "quadruped": ["go1", "a1"],
+    "humanoid": ["g1", "h1", "h1_2"],
+    "arm": ["fr3"],
+    "gripper": [],
+}
+
+
+@domain.tool(read_only=True)
+def robots_guide(
+    kind: RobotKind,
+    contract: Annotated[bool, Field(description="also return the robot definition contract, robots/README.md, long")] = False,
+) -> dict[str, Any]:
+    """How to import a robot of one kind: the runbook of the import tools, what the kind needs on top, and the robots of arena_robots to copy from. Start here before robots_fetch."""
+    text = (_robots_dir().parent / "IMPORTING.md").read_text(encoding="utf-8")
+    common, *kinds = re.split(r"^## Kind: ", text, flags=re.MULTILINE)
+    section = next(part for part in kinds if part.partition("\n")[0].strip() == kind)
+    out: dict[str, Any] = {"kind": kind, "guide": f"{common.rstrip()}\n\n## Kind: {section.rstrip()}\n", "examples": _EXAMPLES[kind]}
+    if contract:
+        out["contract"] = (_robots_dir() / "README.md").read_text(encoding="utf-8")
+    return out
+
+
+@domain.tool(destructive=True, open_world=True)
+async def robots_fetch(
+    name: Annotated[str, Field(description="name of the new robot, its directory name")],
+    source: Annotated[str, Field(description="git URL of the repo that holds the description, or a path on the server to a URDF or a directory")],
+    kind: RobotKind,
+    path: Annotated[str | None, Field(description="the URDF or xacro file inside the source, omit to get the candidates listed")] = None,
+    ref: Annotated[str | None, Field(description="branch, tag or full commit sha, the default branch when omitted")] = None,
+    license: Annotated[str | None, Field(description="SPDX identifier, only for a local source, a git source states its own")] = None,
+    overwrite: Annotated[bool, Field(description="fetch again over files that were changed since the last fetch")] = False,
+) -> dict[str, Any]:
+    """Bring a public robot description into the checkout: the URDF or xacro with every file it includes under urdf/upstream, the meshes under meshes, references rewritten to arena_robots. Attribution is written here, separately for the description and the meshes: repo, commit, package, license with a verdict (yes, nc, sa, no, unclear), authors, and the hash of every file."""
+    from arena_robots.importing import RobotImportError
+    from arena_robots.importing.attribution import Attribution
+    from arena_robots.importing.fetch import fetch
+
+    if name not in (path.name for path in _robots_dir().iterdir()) and name in _models():
+        raise ToolError(f"{name!r} is a robot already", hint="pick another name")
+    try:
+        done = await asyncio.to_thread(fetch, _robots_dir(), name, source, path, kind, ref=ref, stated_license=license, overwrite=overwrite)
+    except RobotImportError as exc:
+        raise _import_error(exc) from exc
+
+    def summary(attribution: Attribution) -> list[dict[str, Any]]:
+        return [{**{key: value for key, value in cast("dict[str, Any]", _attrs(source)).items() if key != "files"}, "files": len(source.files)} for source in attribution.sources]
+
+    return {
+        "robot": name,
+        "path": str(done.path),
+        "entry": done.description.entry,
+        "description": summary(done.description),
+        "description_files": sorted(done.description.files),
+        "meshes": summary(done.meshes) if done.meshes is not None else [],
+        "unresolved": done.description.unresolved,
+        "external": done.external,
+        "next": f"robots_files({name!r}, {done.description.entry!r}) reads the entry, robots_guide({kind!r}) says what to write",
+    }
+
+
+@domain.tool(read_only=True)
+def robots_files(
+    name: Annotated[str, Field(description="robot directory name")],
+    path: Annotated[str | None, Field(description="text file to read, relative to the robot directory, omit to list the files")] = None,
+) -> dict[str, Any]:
+    """List the files of a robot directory in the checkout, or read one text file of it."""
+    root = (_robots_dir() / name).resolve()
+    if root.parent != _robots_dir().resolve() or not root.is_dir():
+        raise ToolError(f"no robot directory {name!r}", hint="robots_catalog names the models, robots_fetch creates one")
+    if path is None:
+        files = [file for file in sorted(root.rglob("*")) if file.is_file() and not {".git", "__pycache__"} & set(file.relative_to(root).parts)]
+        return {"robot": name, "path": str(root), "files": {file.relative_to(root).as_posix(): file.stat().st_size for file in files}}
+    target = (root / path).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        raise ToolError(f"no file {path!r} in {name!r}", hint="robots_files without path lists them")
+    try:
+        return {"robot": name, "file": path, "content": target.read_text(encoding="utf-8")}
+    except UnicodeDecodeError as exc:
+        raise ToolError(f"{path!r} is not a text file") from exc
+
+
+def _replaced(text: str | None, path: str, edits: list[tuple[str, str]]) -> str:
+    if text is None:
+        raise ToolError(f"no file {path!r} to edit", hint="pass content to create it")
+    for old, new in edits:
+        if text.count(old) != 1:
+            raise ToolError(f"an edit of {path!r} matches {text.count(old)} times instead of once: {old[:80]!r}")
+        text = text.replace(old, new)
+    return text
+
+
+@domain.tool(destructive=True)
+def robots_write(
+    name: Annotated[str, Field(description="an imported robot")],
+    path: Annotated[str, Field(description="text file relative to the robot directory, e.g. caps.yaml")],
+    content: Annotated[str | None, Field(description="the whole new text of the file")] = None,
+    edits: Annotated[list[tuple[str, str]] | None, Field(description="instead of content, [old, new] pairs applied in order to the file, each old text must occur exactly once")] = None,
+) -> dict[str, Any]:
+    """Write or edit one text file of a robot that robots_fetch brought in. A changed upstream file is marked modified in its attribution. YAML and XML must parse."""
+    import xml.etree.ElementTree as ET
+
+    from arena_robots.importing import RobotImportError
+    from arena_robots.importing.fetch import write
+
+    if (content is None) == (edits is None):
+        raise ToolError("pass content or edits, not both or neither")
+
+    def change(text: str | None) -> str:
+        new = content if content is not None else _replaced(text, path, edits or [])
+        try:
+            if path.endswith((".yaml", ".yml")):
+                yaml.safe_load(new)
+            elif path.endswith((".urdf", ".xacro", ".srdf", ".xml")):
+                ET.fromstring(new)
+        except (yaml.YAMLError, ET.ParseError) as exc:
+            raise ToolError(f"{path!r} does not parse, nothing was written: {exc}") from exc
+        return new
+
+    robot = _robots_dir() / name
+    created = not (robot / path).is_file()
+    try:
+        modified = write(robot, path, change)
+    except RobotImportError as exc:
+        raise _import_error(exc) from exc
+    return {"robot": name, "file": path, "created": created, "marked_modified": modified, "next": "system_build(packages=['arena_robots'])" if created else f"robots_check({name!r})"}
+
+
+@domain.tool(destructive=True)
+def robots_unroll(
+    name: Annotated[str, Field(description="an imported robot that passed robots_check and robots_preflight(all_sims=true)")],
+    meshes: Annotated[
+        Literal["auto", "upstream", "mirror"],
+        Field(description="where the meshes submodule points: upstream, the source repo, sparse, at the fetched commit, or mirror, an own repo arena-robots/<name>. auto takes upstream when all meshes come unchanged from one public repo"),
+    ] = "auto",
+) -> dict[str, Any]:
+    """Prepare the landing of an imported robot and return the commands that land it: meshes as a submodule, the .gitmodules entry, the commits in arena_robots and the metarepo. It writes the golden URDF and places the mesh attribution, runs no git command, pushes nothing and creates no repo. Commands marked outward leave this machine and are the user's. Refused while robots_check has errors or an installed simulator has no ok verdict on the current files."""
+    from arena_robots.importing import RobotImportError, attribution, verdicts
+    from arena_robots.importing.findings import digest
+    from arena_robots.importing.unroll import unroll
+    from arena_robots.served_urdf import default_morphology
+
+    robot = _robots_dir() / name
+    if not attribution.imported(robot):
+        raise ToolError(f"{name!r} was not imported", hint="robots_fetch brings a robot in")
+    errors = [f"{finding['check']}: {finding['message']}" for finding in robots_check(name)["findings"] if finding["severity"] == "error"]
+    if errors:
+        raise ToolError(f"robots_check has {len(errors)} error(s): " + "; ".join(errors[:5]), hint=f"robots_check({name!r}) lists them with their fixes")
+    missing = verdicts.open_simulators(data_dir(), name, _installed_sims(), digest(robot))
+    if missing:
+        raise ToolError("no ok preflight on the current files in " + ", ".join(f"{sim} ({why})" for sim, why in missing.items()), hint=f"robots_preflight([{name!r}], all_sims=true)")
+    try:
+        done = unroll(cli.arena_dir(), robot, default_morphology(_view(name)), meshes)
+    except RobotImportError as exc:
+        raise _import_error(exc) from exc
+    return {
+        "robot": name,
+        "meshes": done.meshes,
+        "reason": done.reason,
+        "written": done.written,
+        "commands": [{"run": command.run, "outward": command.outward} for command in done.commands],
+        "verdicts": verdicts.load(data_dir(), name),
+    }
+
+
 def _finding(robot: str, check: str, message: str, severity: str = "error", **extra: object) -> dict[str, Any]:
     return {"robot": robot, "check": check, "severity": severity, "message": message, **extra}
 
@@ -500,9 +697,11 @@ def robots_check(
     frames: FramesArg = None,
     caps: CapsArg = None,
 ) -> dict[str, Any]:
-    """Validate robot definitions (params, caps, sensors, control, arms) and run `arena feature robots check` for mesh URIs, as structured findings. With parts, frames or caps (they need model) the definition checks run on that instance, an invalid morphology, frame or cap override is a finding."""
+    """Validate robot definitions (params, caps, sensors, control, arms) and run `arena feature robots check` for mesh URIs, as structured findings. A robot brought in by robots_fetch also gets `import.*` findings (attribution, license, references, files its kind needs, sources of values, a due build), each with its `fix`. With parts, frames or caps (they need model) the definition checks run on that instance, an invalid morphology, frame or cap override is a finding."""
     if (parts or frames or caps) and not model:
         raise ToolError("parts, frames and caps describe one instance, pass model", hint="robots_catalog names the models")
+    if model and model not in _models() and (pending := _import_findings(model)):
+        return {"ok": False, "models": [model], "findings": pending, "skipped_uninitialized": [], "dynamic_refs": 0, "uri_check": None}
     names = [model] if model else _models()
     views = [_view(name) for name in names]
     findings: list[dict[str, Any]] = []
@@ -513,6 +712,7 @@ def robots_check(
             findings.append(_finding(name, "request", _error(exc)))
             continue
         findings.extend(_definition_findings(view, request, name))
+        findings.extend(_import_findings(name))
     uri = _uri_check(include_uninitialized)
     owners = ({views[0].name} | _component_owners(views[0])) if model else None
     for miss in uri["missing"]:
@@ -528,22 +728,108 @@ def robots_check(
     }
 
 
+def _installed_sims() -> list[str]:
+    from arena_bringup.defaults import available_sims, installed_features
+
+    sims = available_sims(installed_features(os.environ.get("INSTALLED", "")))
+    if not sims:
+        raise ToolError("no simulator is installed", hint="workspace_feature installs one: gazebo, mujoco, flatsim or isaac")
+    return sims
+
+
+def _physics(model: str, sim: str | None) -> list[str]:
+    """The launch argument a walking policy needs in a simulator that shows MuJoCo physics."""
+    from arena_bringup.constants import SimSimulator
+
+    shows = (SimSimulator.GAZEBO.value, SimSimulator.ISAAC.value)
+    return [f"sim.physics:={SimSimulator.MUJOCO.value}"] if sim in shows and _view(model).resolve_policy() is not None else []
+
+
+def _digests(models: list[str]) -> dict[str, str]:
+    """State of the files of each imported model."""
+    from arena_robots.importing import attribution
+    from arena_robots.importing.findings import digest
+
+    return {model: digest(path) for model in models if attribution.imported(path := _robots_dir() / model)}
+
+
+def _record_verdicts(log: str, sim: str, digests: dict[str, str]) -> dict[str, dict[str, str]]:
+    from arena_robots.importing import verdicts
+
+    rows = verdicts.parse(log)
+    for model, digest in digests.items():
+        if model in rows:
+            verdicts.record(data_dir(), model, sim, rows[model], digest)
+    return rows
+
+
+async def _preflight_run(job: JobHandle, argv: list[str]) -> tuple[int, str]:
+    """One preflight to completion, its output in the job log."""
+    start = job.job.log_path.stat().st_size if job.job.log_path.is_file() else 0
+    with job.job.log_path.open("ab") as log:
+        process = await asyncio.create_subprocess_exec(*cli.argv("feature", "robots", "check", *argv), cwd=cli.ws_dir(), stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=asyncio.subprocess.STDOUT, start_new_session=True)
+    try:
+        code = await process.wait()
+    except asyncio.CancelledError:
+        with contextlib.suppress(ProcessLookupError):
+            await proc.stop_group(process.pid, grace=60.0)
+        raise
+    with job.job.log_path.open("rb") as log:
+        log.seek(start)
+        return code, log.read().decode(errors="replace")
+
+
 @domain.tool(destructive=True)
 async def robots_preflight(
     models: Annotated[list[str] | None, Field(description="robot models to drive in the simulator, each needs its submodules checked out")] = None,
     all_models: Annotated[bool, Field(description="every ready robot instead of names")] = False,
     sim: Annotated[str | None, Field(description="sim:= launch arg")] = None,
     lanes: Annotated[int | None, Field(description="spread the robots over this many lanes, each in a pool fork", ge=1)] = None,
+    all_sims: Annotated[bool, Field(description="run in every installed simulator, one after the other, instead of one sim")] = False,
 ) -> dict[str, Any]:
-    """Start `arena feature robots check --sim` as a job, a wedged, weak or ok verdict per robot."""
+    """Start `arena feature robots check --sim` as a job, a wedged, weak or ok verdict per robot. With all_sims the result holds the verdicts per simulator, and a robot that walks under a policy runs on MuJoCo physics in Gazebo and Isaac. The verdicts of imported robots are kept for robots_unroll."""
     if all_models == bool(models):
         raise ToolError("pass robot models or all_models=true, not both or neither", hint="robots_catalog names them")
+    if all_sims and sim:
+        raise ToolError("pass sim or all_sims=true, not both")
     unknown = sorted(set(models or ()) - set(_models()))
     if unknown:
         raise ToolError(f"unknown robot models: {', '.join(unknown)}", hint=f"models: {', '.join(_models())}")
-    argv = ["--sim", *(["--all"] if all_models else list(models or ())), *([f"sim:={sim}"] if sim else []), *(["--lanes", str(lanes)] if lanes else [])]
-    job = await cli.job("preflight", "robots check " + " ".join(argv), "feature", "robots", "check", *argv)
-    return {"command": "arena feature robots check " + " ".join(argv), "job": JOBS.get(job.id).as_dict()}
+    names = list(models or ())
+    lane_args = ["--lanes", str(lanes)] if lanes else []
+    if not all_sims:
+        argv = ["--sim", *(["--all"] if all_models else names), *([f"sim:={sim}"] if sim else []), *lane_args]
+        digests = _digests(names) if sim else {}
+
+        def result(job: Job) -> dict[str, Any]:
+            return {"verdicts": _record_verdicts(job.log_path.read_text(errors="replace"), sim or "", digests)}
+
+        started = await cli.job("preflight", "robots check " + " ".join(argv), "feature", "robots", "check", *argv, result=result)
+        return {"command": "arena feature robots check " + " ".join(argv), "job": JOBS.get(started.id).as_dict()}
+    if all_models:
+        raise ToolError("all_sims takes robot models by name")
+    sims = _installed_sims()
+    digests = _digests(names)
+    runs: list[tuple[str, list[str]]] = []
+    for target in sims:
+        groups: dict[tuple[str, ...], list[str]] = {}
+        for name in names:
+            groups.setdefault(tuple(_physics(name, target)), []).append(name)
+        runs += [(target, ["--sim", *group, f"sim:={target}", *physics, *lane_args]) for physics, group in groups.items()]
+
+    async def body(job: JobHandle) -> dict[str, Any]:
+        verdicts: dict[str, dict[str, Any]] = {name: {} for name in names}
+        for target, argv in runs:
+            job.log(f"preflight in {target}: arena feature robots check {' '.join(argv)}")
+            code, log = await _preflight_run(job, argv)
+            rows = _record_verdicts(log, target, digests)
+            for name in (name for name in argv[1:] if name in verdicts):
+                verdicts[name][target] = rows.get(name, {"verdict": "no verdict", "exit_code": code})
+            job.progress(verdicts=verdicts)
+        return {"ok": all(row["verdict"] == "ok" for rows in verdicts.values() for row in rows.values()), "simulators": sims, "verdicts": verdicts}
+
+    commands = ["arena feature robots check " + " ".join(argv) for _, argv in runs]
+    return {"commands": commands, "job": JOBS.start_task("preflight", f"robots check --sim {' '.join(names)} in {', '.join(sims)}", body).as_dict()}
 
 
 async def _member(env_id: int | None, robot: str | None) -> dict[str, Any]:
