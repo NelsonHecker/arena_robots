@@ -63,6 +63,10 @@ class Client(ABC):
         """Request cancellation of the in-flight goal, the future resolves when the server answers."""
         raise NotImplementedError
 
+    def destroy(self) -> None:
+        """Release the action clients, on the thread that spins the node."""
+        return None
+
     @property
     def status(self) -> int | None:
         return None
