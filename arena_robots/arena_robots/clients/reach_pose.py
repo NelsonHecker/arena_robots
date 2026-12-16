@@ -72,6 +72,9 @@ class ReachPoseClient(Client):
     def is_done(self) -> bool | None:
         return self._done
 
+    def destroy(self) -> None:
+        self._action.client.destroy()
+
     def cancel(self) -> Future | None:
         return None if self._goal_handle is None else self._goal_handle.cancel_goal_async()
 
