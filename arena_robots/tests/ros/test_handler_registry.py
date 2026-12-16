@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-import asyncio
-from types import SimpleNamespace
-from unittest.mock import MagicMock, call
+import time
+import uuid
+from collections.abc import Iterator
 
 import pytest
+
+rclpy = pytest.importorskip("rclpy")
+
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.time import Time
 
 
 class TestHandlerRegistry:
@@ -111,66 +118,49 @@ class TestBringupTaskHandlers:
 
 
 class TestExecutorSleep:
-    def test_wall_true_creates_wall_clock_timer(self):
-        from rclpy.clock import Clock
+    @pytest.fixture
+    def paused_sim_node(self) -> Iterator[tuple[Node, SingleThreadedExecutor]]:
+        node = Node(f"executor_sleep_{uuid.uuid4().hex[:8]}", parameter_overrides=[Parameter("use_sim_time", value=True)])
+        executor = SingleThreadedExecutor()
+        executor.add_node(node)
+        try:
+            yield node, executor
+        finally:
+            executor.shutdown()
+            node.destroy_node()
+
+    def test_wall_true_sleep_ticks_while_sim_time_is_paused(self, paused_sim_node):
+        from arena_robots.task_server_handlers import _executor_sleep
+
+        node, executor = paused_sim_node
+        task = executor.create_task(_executor_sleep(node, 0.05, wall=True))
+        executor.spin_until_future_complete(task, timeout_sec=5.0)
+        assert task.done()
+
+    def test_wall_false_sleep_follows_the_node_clock(self, paused_sim_node):
+        from rosgraph_msgs.msg import Clock
 
         from arena_robots.task_server_handlers import _executor_sleep
 
-        created_timers = []
-        destroyed_timers = []
+        node, executor = paused_sim_node
+        task = executor.create_task(_executor_sleep(node, 0.05))
+        executor.spin_until_future_complete(task, timeout_sec=0.5)
+        assert not task.done()
 
-        def mock_create_timer(seconds, cb, clock=None):
-            t = MagicMock()
-            t._clock = clock
-            t._seconds = seconds
-            t._cb = cb
-            created_timers.append(t)
-            cb()
-            return t
+        clock_pub = node.create_publisher(Clock, "/clock", 10)
+        deadline = time.monotonic() + 5.0
+        seconds = 0
+        while not task.done() and time.monotonic() < deadline:
+            seconds += 1
+            clock_pub.publish(Clock(clock=Time(seconds=seconds).to_msg()))
+            executor.spin_once(timeout_sec=0.05)
+        assert task.done()
 
-        node = SimpleNamespace(
-            create_timer=mock_create_timer,
-            destroy_timer=lambda t: destroyed_timers.append(t),
-        )
-
-        asyncio.run(_executor_sleep(node, 0.01, wall=True))
-        assert len(created_timers) == 1
-        assert isinstance(created_timers[0]._clock, Clock)
-        assert len(destroyed_timers) == 1
-
-    def test_wall_false_uses_default_clock(self):
+    def test_timer_always_destroyed(self, paused_sim_node):
         from arena_robots.task_server_handlers import _executor_sleep
 
-        created_clocks = []
-
-        def mock_create_timer(seconds, cb, clock=None):
-            t = MagicMock()
-            created_clocks.append(clock)
-            cb()
-            return t
-
-        node = SimpleNamespace(
-            create_timer=mock_create_timer,
-            destroy_timer=lambda t: None,
-        )
-
-        asyncio.run(_executor_sleep(node, 0.01, wall=False))
-        assert created_clocks[0] is None
-
-    def test_timer_always_destroyed(self):
-        from arena_robots.task_server_handlers import _executor_sleep
-
-        destroyed = []
-
-        def mock_create_timer(seconds, cb, clock=None):
-            t = MagicMock()
-            cb()
-            return t
-
-        node = SimpleNamespace(
-            create_timer=mock_create_timer,
-            destroy_timer=lambda t: destroyed.append(t),
-        )
-
-        asyncio.run(_executor_sleep(node, 0.01))
-        assert len(destroyed) == 1
+        node, executor = paused_sim_node
+        task = executor.create_task(_executor_sleep(node, 0.05, wall=True))
+        executor.spin_until_future_complete(task, timeout_sec=5.0)
+        assert task.done()
+        assert not list(node.timers)

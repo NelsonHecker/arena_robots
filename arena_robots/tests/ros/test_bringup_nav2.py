@@ -6,7 +6,6 @@ import importlib.util
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -17,15 +16,10 @@ if TYPE_CHECKING:
 ROSNAV_RL_SIDECAR = Path(__file__).resolve().parents[2] / "config" / "nav2" / "controllers" / "rosnav_rl" / "controller.launch.py"
 
 
-def _make_mock_robot(name: str = "test_robot") -> object:
-    mock_robot = MagicMock()
-    mock_robot.name = name
-    caps = mock_robot.effective_caps.return_value
-    caps.mobile.min_turning_radius = 0.0
-    caps.laser_block.return_value = {"angle": {"min": -3.14159, "max": 3.14159, "increment": 0.0098}, "num_beams": 640, "range": 12.0, "update_rate": 10.0}
-    caps.mobile.raw = {}
-    caps.rendered_urdf.return_value = '<robot name="test_robot"><link name="base_link"/></robot>'
-    return mock_robot
+def _robot(name: str = "jackal") -> object:
+    from arena_robots.Robot import RobotIdentifier
+
+    return RobotIdentifier(name).resolve_sync()
 
 
 class TestNav2BringupAttributes:
@@ -47,7 +41,7 @@ class TestNav2BringupAttributes:
 
 class TestNav2BringupProperties:
     def setup_method(self):
-        robot = _make_mock_robot("myrobot")
+        robot = _robot()
         from arena_robots.bringup.mobile.nav2 import Nav2Bringup
 
         self.b = Nav2Bringup(robot=robot, namespace="/robot1")
@@ -65,7 +59,7 @@ class TestNav2BringupProperties:
 
 class TestNav2LaunchActions:
     def _make_bringup(self, namespace: str = "/robot1"):
-        robot = _make_mock_robot("myrobot")
+        robot = _robot()
         from arena_robots.bringup.mobile.nav2 import Nav2Bringup
 
         return Nav2Bringup(robot=robot, namespace=namespace)
@@ -132,7 +126,7 @@ class TestNav2LaunchActions:
         b = self._make_bringup()
         actions = b._launch_actions()
         args = dict(actions[0].launch_arguments)
-        assert args["robot"] == "myrobot"
+        assert args["robot"] == "jackal"
 
     def test_namespace_forwarded(self):
         b = self._make_bringup()

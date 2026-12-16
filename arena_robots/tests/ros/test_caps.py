@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
 import pytest
 import yaml
@@ -397,17 +396,18 @@ class TestResolveRef:
         result = _resolve_find_ref(str(tmp_path))
         assert result == tmp_path
 
-    def test_find_ref_calls_ament(self, tmp_path: Path):
+    def test_find_ref_calls_ament(self):
+        from ament_index_python.packages import get_package_share_path
+
         from arena_robots.caps import _resolve_find_ref
 
-        with patch("ament_index_python.packages.get_package_share_path", return_value=tmp_path) as mock_get:
-            result = _resolve_find_ref("$(find some_pkg)/robots/robot.srdf")
-        mock_get.assert_called_once_with("some_pkg")
-        assert result == tmp_path / "robots/robot.srdf"
+        result = _resolve_find_ref("$(find arena_robots)/robots/robot.srdf")
+        assert result == get_package_share_path("arena_robots") / "robots/robot.srdf"
 
-    def test_strips_leading_slash_from_rest(self, tmp_path: Path):
+    def test_strips_leading_slash_from_rest(self):
+        from ament_index_python.packages import get_package_share_path
+
         from arena_robots.caps import _resolve_find_ref
 
-        with patch("ament_index_python.packages.get_package_share_path", return_value=tmp_path):
-            result = _resolve_find_ref("$(find pkg)/file.srdf")
-        assert result == tmp_path / "file.srdf"
+        result = _resolve_find_ref("$(find arena_robots)/file.srdf")
+        assert result == get_package_share_path("arena_robots") / "file.srdf"
