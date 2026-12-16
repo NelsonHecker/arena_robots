@@ -58,7 +58,7 @@ def common_driver_parameters(
         "instance": instance,
         "mount": mount,
         **({"mounts": names} if (names := list(mounts)) else {}),
-        "ref_topic": str(bringup.namespace("ref")),
+        "task_phase_topic": str(bringup.namespace("task_phase")),
         "status_topic": str(status),
         "command_topic": command_topic,
         "task_pose_topic": str(bringup.namespace("task_pose")),

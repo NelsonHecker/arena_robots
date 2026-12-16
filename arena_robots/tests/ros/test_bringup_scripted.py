@@ -43,7 +43,7 @@ def test_scripted_driver_parameters_carry_topics_frame_and_robot_limits() -> Non
     assert "mounts" not in params
     assert params["cap"] == "mobile"
     assert params["instance"] == ""
-    assert params["ref_topic"].endswith("/jackal/ref")
+    assert params["task_phase_topic"].endswith("/jackal/task_phase")
     assert params["status_topic"].endswith("/jackal/script/mobile/status")
     assert params["command_topic"].endswith("/jackal/cmd_vel")
     assert params["peds_topic"] == "/arena/env_0/arena_peds"
