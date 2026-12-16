@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import rclpy.time
 from arena_robots_msgs.action import ReachPose
+from arena_runtime_msgs.msg import TaskPhase
 from geometry_msgs.msg import PoseStamped
 from rclpy.clock import Clock
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -28,8 +29,8 @@ if TYPE_CHECKING:
 
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 _POLL_S = 0.1
-_REF_WAIT_S = 5.0
-_REF_FRESH_S = 1.0
+_PHASE_WAIT_S = 5.0
+_PHASE_FRESH_S = 1.0
 _SETTLE_S = 2.0
 _STALL_WALL_S = 60.0
 _DEFAULT_TOLERANCE = 0.05
@@ -70,21 +71,23 @@ class ScriptedArmHandler[GoalT, FeedbackT, ResultT](TaskHandler[GoalT, FeedbackT
         self._bringup = bringup
         self._tf_buffer = tf_buffer
         self._node = node
-        self._ref: dict[str, Any] | None = None
-        self._ref_at = -math.inf
+        self._phase: TaskPhase | None = None
+        self._phase_at = -math.inf
         self._status: dict[str, dict[str, Any]] = {}
         self._positions: dict[str, float] = {}
         self._active_token: object | None = None
-        node.create_subscription(String, str(bringup.namespace("ref")), self._on_ref, _LATCHED)
+        node.create_subscription(TaskPhase, str(bringup.namespace("task_phase")), self._on_task_phase, _LATCHED)
         node.create_subscription(JointState, str(bringup.namespace("joint_states")), self._on_joint_states, 10)
         for mount in bringup.arms():
             instance = bringup.instance_name(mount)
             topic = bringup.namespace("script", "arm", instance, "status") if instance else bringup.namespace("script", "arm", "status")
             node.create_subscription(String, str(topic), self._status_callback(mount), _LATCHED)
 
-    def _on_ref(self, msg: String) -> None:
-        self._ref = json.loads(msg.data)
-        self._ref_at = self._now()
+    def _on_task_phase(self, msg: TaskPhase) -> None:
+        last = self._phase
+        self._phase = msg
+        if last is None or (last.episode, last.phase, last.has_goal, last.goal) != (msg.episode, msg.phase, msg.has_goal, msg.goal):
+            self._phase_at = self._now()
 
     def _now(self) -> float:
         return self._node.get_clock().now().nanoseconds * 1e-9
@@ -110,17 +113,17 @@ class ScriptedArmHandler[GoalT, FeedbackT, ResultT](TaskHandler[GoalT, FeedbackT
         ((mount, arm),) = arms.items()
         return mount, arm
 
-    async def active_ref(self, kind: str) -> dict[str, Any] | None:
-        """The ref message of the active phase once it names ``kind``, None when none arrives within the wait."""
+    async def active_phase(self, kind: str) -> TaskPhase | None:
+        """The message of the active phase once it names ``kind``, None when none arrives within the wait."""
         goal_at = self._now()
-        deadline = goal_at + _REF_WAIT_S
+        deadline = goal_at + _PHASE_WAIT_S
         while True:
-            ref = self._ref
-            matches = ref is not None and ref["phase"] >= 0 and ref["kind"] == kind
-            if matches and self._ref_at >= goal_at - _REF_FRESH_S:
-                return ref
+            phase = self._phase
+            matches = phase is not None and phase.phase >= 0 and phase.kind == kind
+            if matches and self._phase_at >= goal_at - _PHASE_FRESH_S:
+                return phase
             if self._now() >= deadline:
-                return ref if matches else None
+                return phase if matches else None
             await sim_sleep(self._node, _POLL_S)
 
     async def hold(self, goal_handle: ServerGoalHandle, mount: str, feedback: type[FeedbackT], kind: str) -> tuple[str, str]:
@@ -131,10 +134,10 @@ class ScriptedArmHandler[GoalT, FeedbackT, ResultT](TaskHandler[GoalT, FeedbackT
             return "failed", CLOCK_STALLED
 
     async def _hold(self, goal_handle: ServerGoalHandle, mount: str, feedback: type[FeedbackT], kind: str) -> tuple[str, str]:
-        ref = await self.active_ref(kind)
-        if ref is None:
+        phase = await self.active_phase(kind)
+        if phase is None:
             return "failed", f"no {kind} phase is active"
-        key = (ref["episode"], ref["phase"])
+        key = (int(phase.episode), phase.phase)
         started = False
         token = object()
         self._active_token = token
@@ -148,11 +151,10 @@ class ScriptedArmHandler[GoalT, FeedbackT, ResultT](TaskHandler[GoalT, FeedbackT
                 if goal_handle.is_cancel_requested:
                     goal_handle.canceled()
                     return "canceled", "goal canceled"
-                current = self._ref
-                if current is not None and (current["episode"], current["phase"]) != key and not started and current["kind"] == kind and current["phase"] >= 0:
-                    key = (current["episode"], current["phase"])
-                    ref = current
-                if current is None or (current["episode"], current["phase"]) != key:
+                current = self._phase
+                if current is not None and (int(current.episode), current.phase) != key and not started and current.kind == kind and current.phase >= 0:
+                    key = (int(current.episode), current.phase)
+                if current is None or (int(current.episode), current.phase) != key:
                     goal_handle.abort()
                     return "superseded", "active phase changed"
                 status = self._status.get(mount)
