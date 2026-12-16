@@ -8,9 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 import yaml
@@ -108,14 +106,10 @@ class GotoRig:
         from rclpy.executors import SingleThreadedExecutor
         from rclpy.node import Node
 
+        from arena_robots.bringup.mobile.nav2 import Nav2Bringup
+
         self.namespace = namespace
-        self.bringup = SimpleNamespace(
-            native_action_name=f"{namespace}/navigate_to_pose",
-            goal_topic=f"{namespace}/goal_pose",
-            namespace=lambda *parts: "/".join((namespace, *parts)),
-            frame="env_0/",
-            caps=SimpleNamespace(body=SimpleNamespace(base_frame="base_link")),
-        )
+        self.bringup = self._bringup(Nav2Bringup)
         self.node = TimeNode("task_server", namespace=namespace)
         self.peer = Node("task_peer", namespace=namespace)
         self.registrations: list[list[Any]] = []
@@ -135,6 +129,11 @@ class GotoRig:
         self._executor.add_node(self.peer)
         self._thread = threading.Thread(target=self._executor.spin, daemon=True)
         self._thread.start()
+
+    def _bringup(self, bringup_cls: type) -> Any:
+        from arena_robots.Robot import RobotIdentifier
+
+        return bringup_cls(RobotIdentifier("jackal").resolve_sync(), self.namespace, frame="env_0/")
 
     def _on_register(self, request: Any, response: Any) -> Any:
         self.registrations.append(list(request.registration.channels))
@@ -220,6 +219,13 @@ class GotoRig:
         from rclpy.action import ActionClient, ActionServer
         from tf2_ros import Buffer
 
+        from arena_robots.bringup.mobile.nav2 import Nav2Bringup
+        from arena_robots.bringup.mobile.external import ExternalBringup
+        from arena_robots.bringup.mobile.none import NoneBringup
+        from arena_robots.task_kinds import TaskKind
+
+        bringup_cls = next(cls for cls in (Nav2Bringup, NoneBringup, ExternalBringup) if cls.task_handlers[TaskKind.GOTO_POSE]() is handler_cls)
+        self.bringup = self._bringup(bringup_cls)
         handler = handler_cls(self.bringup, tf_buffer=tf_buffer if tf_buffer is not None else Buffer(), node=self.node)
 
         async def execute(goal_handle: Any) -> Any:
@@ -341,19 +347,3 @@ def temp_robot_dir(tmp_path: Path, request: pytest.FixtureRequest):
         return robot_dir
 
     return _factory
-
-
-@pytest.fixture()
-def stub_node():
-    """Minimal Node-like SimpleNamespace for tests that only read one or two attrs."""
-    node = SimpleNamespace()
-    node.get_logger = lambda: SimpleNamespace(
-        info=lambda msg: None,
-        warn=lambda msg: None,
-        error=lambda msg: None,
-        debug=lambda msg: None,
-    )
-    node.create_publisher = MagicMock()
-    node.create_timer = MagicMock()
-    node.destroy_timer = MagicMock()
-    return node

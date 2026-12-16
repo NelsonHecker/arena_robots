@@ -2,33 +2,31 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
 
 
-def _make_mock_robot(name: str = "test_robot") -> object:
-    mock_robot = MagicMock()
-    mock_robot.name = name
-    return mock_robot
+@pytest.fixture
+def robot(temp_robot_dir: Callable[..., Path]) -> object:
+    from arena_robots.Robot import RobotView
+
+    return RobotView(temp_robot_dir(model_params={"base_frame": "base_link"}, mobile_cap={"odom_frame": "odom"}, name="test_robot"))
 
 
 class TestNoneBringupProperties:
-    def _make(self, namespace: str = "/robot1") -> object:
+    def test_goal_topic_is_goal_pose_under_the_namespace(self, robot):
         from arena_robots.bringup.mobile.none import NoneBringup
 
-        return NoneBringup(robot=_make_mock_robot(), namespace=namespace)
-
-    def test_goal_topic_is_goal_pose_under_the_namespace(self):
-        b = self._make("/ns1")
+        b = NoneBringup(robot=robot, namespace="/ns1")
         assert "goal_pose" in b.goal_topic
         assert "ns1" in b.goal_topic
 
 
 class TestNoneBringupLaunchActions:
-    def _make(self) -> object:
+    def test_launches_one_action_and_ignores_extra_kwargs(self, robot):
         from arena_robots.bringup.mobile.none import NoneBringup
 
-        return NoneBringup(robot=_make_mock_robot(), namespace="/robot1")
-
-    def test_launches_one_action_and_ignores_extra_kwargs(self):
-        b = self._make()
+        b = NoneBringup(robot=robot, namespace="/robot1")
         assert len(b._launch_actions(use_sim_time=False, extra_kwarg="ignored")) == 1

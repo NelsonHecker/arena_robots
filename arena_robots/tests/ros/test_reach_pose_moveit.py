@@ -257,33 +257,6 @@ class TestJointBounds:
         assert _joint_bounds(self._URDF) == {"j1": (-1.5, 1.5)}
 
 
-class TestStartState:
-    def _handler(self, positions: dict[str, float], bounds: dict[str, tuple[float, float]]):
-        from arena_robots.task_server_handlers.reach_pose.moveit import ReachPoseHandlerMoveIt
-
-        handler = object.__new__(ReachPoseHandlerMoveIt)
-        handler._positions = {"top": positions}
-        handler._models = {"top": (frozenset(), bounds)}
-        return handler
-
-    class _Arm:
-        chain = ["j1", "j2"]
-
-    def test_a_joint_resting_a_hair_outside_its_limit_is_clamped(self) -> None:
-        handler = self._handler({"j1": -1.5708001, "j2": 0.5}, {"j1": (-1.5707963, 1.5707963), "j2": (-1.0, 1.0)})
-        state = handler._start_state("top", self._Arm())
-        assert list(state.name) == ["j1", "j2"]
-        assert list(state.position) == [-1.5707963, 0.5]
-
-    def test_a_joint_far_outside_its_limit_gets_no_start_state(self) -> None:
-        handler = self._handler({"j1": -1.8, "j2": 0.5}, {"j1": (-1.0, 1.0), "j2": (-1.0, 1.0)})
-        assert handler._start_state("top", self._Arm()) is None
-
-    def test_a_joint_without_a_reading_gets_no_start_state(self) -> None:
-        handler = self._handler({"j1": 0.0}, {"j1": (-1.0, 1.0), "j2": (-1.0, 1.0)})
-        assert handler._start_state("top", self._Arm()) is None
-
-
 class TestAllowContact:
     def test_object_may_touch_exactly_the_given_links(self) -> None:
         from arena_robots.task_server_handlers.reach_pose.moveit import _allow_contact
@@ -432,6 +405,8 @@ class _FakeMoveIt:
         self.urdf = '<robot name="r"><link name="tool0"/></robot>'
         self.ik = None
         self.ik_seeds: list[dict[str, float]] = []
+        self.starts: list[dict[str, float]] = []
+        self._state_pub = node.create_publisher(JointTrajectoryControllerState, str(bringup.arm_namespace("arm")(_ARM_ENTRY["controller"], "controller_state")), 10)
 
         def on_parameters(_request, response):
             response.values = [ParameterValue(type=ParameterType.PARAMETER_STRING, string_value=self.urdf)]
@@ -455,6 +430,8 @@ class _FakeMoveIt:
             self.pipelines.append(f"{goal_handle.request.request.pipeline_id}/{goal_handle.request.request.planner_id}")
             self.scalings.append((goal_handle.request.request.max_velocity_scaling_factor, goal_handle.request.request.max_acceleration_scaling_factor))
             self.goals.append(list(goal_handle.request.request.goal_constraints))
+            start = goal_handle.request.request.start_state.joint_state
+            self.starts.append(dict(zip(start.name, start.position, strict=True)))
             if goal_handle.request.request.planner_id == "PTP" and self.refuse_ptp:
                 goal_handle.abort()
                 result.error_code.val = -31
@@ -486,6 +463,18 @@ class _FakeMoveIt:
             ActionServer(node, MoveGroup, str(ns("move_action")), execute_callback=on_plan, callback_group=group),
             ActionServer(node, ExecuteTrajectory, str(ns("execute_trajectory")), execute_callback=on_execute, cancel_callback=lambda _handle: rclpy.action.CancelResponse.ACCEPT, callback_group=group),
         ]
+
+    def publish_state(self, positions: dict[str, float]) -> None:
+        msg = JointTrajectoryControllerState()
+        msg.joint_names = list(positions)
+        msg.feedback.positions = list(positions.values())
+        deadline = time.monotonic() + 30.0
+        while self._state_pub.get_subscription_count() == 0:
+            assert time.monotonic() < deadline, "controller_state subscription never matched"
+            time.sleep(0.02)
+        for _ in range(5):
+            self._state_pub.publish(msg)
+            time.sleep(0.05)
 
 
 @pytest.fixture
@@ -549,6 +538,32 @@ def _executed_goal(client, moveit, goal) -> list:
     _wait(handle.cancel_goal_async())
     assert _wait(handle.get_result_async()).result.status == ReachPose.Result.STATUS_CANCELED
     return moveit.goals[-1]
+
+
+class TestStartState:
+    def _positions(self, **overrides: float) -> dict[str, float]:
+        return {**dict.fromkeys(_ARM_ENTRY["chain"], 0.5), **overrides}
+
+    def test_a_joint_resting_a_hair_outside_its_limit_is_clamped(self, moveit_rig) -> None:
+        client, moveit = moveit_rig
+        moveit.urdf = _limited_urdf(_ARM_ENTRY["chain"])
+        moveit.publish_state(self._positions(shoulder_pan_joint=-1.0001))
+        _executed_goal(client, moveit, _goal(motion="free"))
+        assert moveit.starts[-1] == self._positions(shoulder_pan_joint=-1.0)
+
+    def test_a_joint_far_outside_its_limit_gets_no_start_state(self, moveit_rig) -> None:
+        client, moveit = moveit_rig
+        moveit.urdf = _limited_urdf(_ARM_ENTRY["chain"])
+        moveit.publish_state(self._positions(shoulder_pan_joint=-1.8))
+        _executed_goal(client, moveit, _goal(motion="free"))
+        assert moveit.starts[-1] == {}
+
+    def test_a_joint_without_a_reading_gets_no_start_state(self, moveit_rig) -> None:
+        client, moveit = moveit_rig
+        moveit.urdf = _limited_urdf(_ARM_ENTRY["chain"])
+        moveit.publish_state({"shoulder_pan_joint": 0.0})
+        _executed_goal(client, moveit, _goal(motion="free"))
+        assert moveit.starts[-1] == {}
 
 
 class TestSeededReach:
