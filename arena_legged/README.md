@@ -44,7 +44,8 @@ robot's, without a trailing `/arena_env_node`.
 
 The runner steps on a joint state and an IMU sample of the same stamp, at most once per
 `control_dt_s` of sim time. An IMU sample with no joint state of its stamp after 0.1 s of
-wall time steps with the newest joint state at most one control period older. The IMU
+wall time steps with the newest joint state at most one control period older. A step drops
+every sample up to its stamp. The IMU
 `frame_id` (its last path segment) must be one of the contract's `imu_frames`.
 `legged/missed_deadlines` counts the control periods skipped between steps plus the steps
 whose inference took longer than `control_dt_s` of wall time.

@@ -13,6 +13,8 @@ from arena_legged.policy_runner import (
     PolicyStepEngine,
     build_deregister_payload,
     lockstep_channel_spec,
+    stamp_sec,
+    stamp_tuple,
 )
 from arena_legged.state import LeggedState
 from geometry_msgs.msg import Twist
@@ -340,6 +342,41 @@ def test_an_unpaired_imu_sample_never_steps_on_a_joint_state_from_before_the_res
     engine.on_imu(imu)
     assert engine.step_unpaired() is None
     assert backend.step_calls == 0
+
+
+def test_samples_older_than_the_pair_stepped_at_the_reset_end_never_step_after_it() -> None:
+    contract = _contract(12)
+    backend = _DeterministicEchoBackend(contract)
+    published: list[JointState] = []
+    engine = PolicyStepEngine(contract=contract, backend=backend, on_publish=published.append)
+    engine.on_reset_start(31.252)
+    for stamp_s in (31.272, 31.292):
+        js, imu, _ = _tick_pair(contract, stamp_s)
+        engine.on_joint_state(js)
+        engine.on_imu(imu)
+    engine.on_reset_end()
+    resets = backend.reset_calls
+    assert engine.step_unpaired() is None
+    _step_at(engine, contract, 31.312)
+    assert engine.step_unpaired() is None
+    _step_at(engine, contract, 31.332)
+    assert [stamp_sec(stamp_tuple(out)) for out in published] == pytest.approx([31.292, 31.312, 31.332])
+    assert backend.reset_calls == resets
+
+
+def test_samples_older_than_the_pair_stepped_when_the_gate_opens_never_step_after_it() -> None:
+    contract = _contract(12)
+    backend = _DeterministicEchoBackend(contract)
+    published: list[JointState] = []
+    engine = PolicyStepEngine(contract=contract, backend=backend, on_publish=published.append, armed=False)
+    for stamp_s in (6.552, 6.572, 6.592):
+        js, imu, _ = _tick_pair(contract, stamp_s)
+        engine.on_joint_state(js)
+        engine.on_imu(imu)
+    engine.on_armed()
+    assert engine.step_unpaired() is None
+    assert [stamp_sec(stamp_tuple(out)) for out in published] == pytest.approx([6.592])
+    assert backend.reset_calls == 0
 
 
 def test_a_clock_jump_back_below_the_reset_floor_resets_the_backend_and_keeps_stepping() -> None:

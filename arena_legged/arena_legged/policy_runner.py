@@ -262,6 +262,8 @@ class PolicyStepEngine:
 
         self._last_stepped_key = key
         self._last_stepped_t = t_sec
+        self._joint_states = {stamp: msg for stamp, msg in self._joint_states.items() if stamp > key}
+        self._imus = {stamp: msg for stamp, msg in self._imus.items() if stamp > key}
 
         imu_leaf = _extract_imu_leaf(imu.header.frame_id)
         if imu_leaf not in self.contract.imu_frames:
