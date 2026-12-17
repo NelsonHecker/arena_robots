@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import typing
 from typing import ClassVar
 
 from ament_index_python.packages import get_package_share_directory
@@ -12,6 +13,7 @@ from launch_ros.substitutions import FindPackageShare
 
 from arena_robots.bringup import Bringup, BringupMeta
 from arena_robots.bringup.mobile.rosnav_rl import agent_range_actions
+from arena_robots.helpers import Helper
 from arena_robots.Sensor import SensorSpec, SensorType
 from arena_robots.task_kinds import TaskKind
 
@@ -46,7 +48,7 @@ class Nav2Bringup(Bringup):
     def bt_node_name(self) -> str:
         return self.namespace("bt_navigator")
 
-    def _launch_actions(
+    def _launch_arguments(
         self,
         *,
         use_sim_time: bool = True,
@@ -62,26 +64,18 @@ class Nav2Bringup(Bringup):
         agent: str = "",
         mapping: str = "static",
         **_: object,
-    ) -> list[Action]:
+    ) -> dict[str, str]:
+        """The arguments of `nav2.launch.py`."""
         agent_name = agent or str(self.caps.mobile.sub("rosnav_rl").get("agent", ""))
         if local_planner == "rosnav_rl" and not agent_name:
             raise ValueError(f"nav2 bringup for '{self.robot.name}' with local_planner=rosnav_rl missing required 'agent': set caps.yaml mobile 'rosnav_rl.agent' or pass robot.mobile.agent:=<name>")
         if inter_planner == DEFAULT_INTER_PLANNER and self.caps.mobile.min_turning_radius > 0.0:
             inter_planner = NO_SPIN_INTER_PLANNER
-        launch_file = PathJoinSubstitution(
-            [
-                FindPackageShare("arena_robots"),
-                "launch",
-                "adapters",
-                "mobile",
-                "nav2.launch.py",
-            ]
-        )
         if params_overlay and "/" not in params_overlay:
             params_overlay = os.path.join(get_package_share_directory("arena_robots"), "config", "nav2", "overlays", f"{params_overlay}.yaml")
         if params_overlay and not os.path.isfile(params_overlay):
             raise FileNotFoundError(f"params_overlay {params_overlay!r} does not exist")
-        launch_arguments = {
+        return {
             "robot": self.robot.name,
             "namespace": self.namespace,
             "use_sim_time": str(use_sim_time).lower(),
@@ -99,12 +93,62 @@ class Nav2Bringup(Bringup):
             "scan_topic": scan_topic(sensors or [], str(self.namespace)),
             **self.planner_launch_arguments(),
         }
+
+    def _launch_actions(self, **kwargs: typing.Any) -> list[Action]:
+        arguments = self._launch_arguments(**kwargs)
+        launch_file = PathJoinSubstitution(
+            [
+                FindPackageShare("arena_robots"),
+                "launch",
+                "adapters",
+                "mobile",
+                "nav2.launch.py",
+            ]
+        )
         actions: list[Action] = [
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(launch_file),
-                launch_arguments=launch_arguments.items(),
+                launch_arguments=arguments.items(),
             )
         ]
-        if local_planner == "rosnav_rl":
-            actions.extend(agent_range_actions(self.robot.name, self.caps.mobile, agent_name))
+        if arguments["local_planner"] == "rosnav_rl":
+            actions.extend(agent_range_actions(self.robot.name, self.caps.mobile, arguments["agent"]))
         return actions
+
+    def helpers(self, **kwargs: typing.Any) -> list[Helper]:
+        from arena_robots.nav2 import nav2_parameter_file, nav2_substitutions
+
+        arguments = self._launch_arguments(**kwargs)
+        substitutions = nav2_substitutions(
+            **{
+                name: arguments[name]
+                for name in (
+                    "namespace",
+                    "frame",
+                    "base_frame",
+                    "arena_env_node",
+                    "env_namespace",
+                    "global_planner",
+                    "local_planner",
+                    "inter_planner",
+                    "mapping",
+                    "scan_topic",
+                    "mobile_caps",
+                    "sensors_json",
+                    "params_overlay",
+                )
+            }
+        )
+        parameters = nav2_parameter_file(substitutions, namespace=arguments["namespace"], use_sim_time=arguments["use_sim_time"], params_overlay=arguments["params_overlay"])
+        relay = Helper("arena_robots.clearance_speed_relay:ClearanceSpeedRelay", "clearance_speed_relay", parameters)
+        if arguments["train_mode"] == "true":
+            return [relay]
+        return [
+            relay,
+            Helper(
+                "twist_stamper.twist_unstamper:TwistUnstamper",
+                "twist_unstamper",
+                {"use_sim_time": arguments["use_sim_time"] == "true"},
+                {"cmd_vel_in": "cmd_vel_monitored", "cmd_vel_out": "cmd_vel"},
+            ),
+        ]

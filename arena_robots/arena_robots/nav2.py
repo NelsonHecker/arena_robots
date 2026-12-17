@@ -10,7 +10,12 @@ import launch
 import launch.logging
 import launch.utilities
 import yaml
-from arena_bringup.substitutions import YAMLFileSubstitution
+from arena_bringup.future import PythonExpression
+from arena_bringup.substitutions import YAMLDropSubstitution, YAMLFileSubstitution, YAMLMergeSubstitution, YAMLReplaceSubstitution, YAMLRetrieveSubstitution, YAMLSelectSubstitution
+from launch.substitutions import PathJoinSubstitution
+from launch_ros.descriptions import ParameterFile
+from launch_ros.substitutions import FindPackageShare
+from nav2_common.launch import RewrittenYaml
 
 from arena_robots.caps import MobileSpec, stringify_float_matrix
 from arena_robots.Sensor import SensorSpec, SensorType
@@ -585,3 +590,84 @@ class Nav2CollisionDerivedYAML(YAMLFileSubstitution):
         yaml.dump(out if out else {}, tmp)
         tmp.close()
         return tmp.name
+
+
+def nav2_cfg(*parts: str | launch.Substitution) -> PathJoinSubstitution:
+    """A path under `config/nav2`."""
+    return PathJoinSubstitution([FindPackageShare('arena_robots'), 'config', 'nav2', *parts])
+
+
+def _overlaid_nav2_yaml(params_overlay: str | launch.Substitution) -> YAMLMergeSubstitution:
+    return YAMLMergeSubstitution(
+        YAMLFileSubstitution(nav2_cfg('nav2.yaml')),
+        YAMLDropSubstitution(YAMLFileSubstitution(params_overlay, default={}), 'substitutions'),
+    )
+
+
+def nav2_substitutions(
+    *,
+    namespace: str | launch.Substitution,
+    frame: str | launch.Substitution,
+    base_frame: str | launch.Substitution,
+    arena_env_node: str | launch.Substitution,
+    env_namespace: str | launch.Substitution,
+    global_planner: str | launch.Substitution,
+    local_planner: str | launch.Substitution,
+    inter_planner: str | launch.Substitution,
+    mapping: str | launch.Substitution,
+    scan_topic: str | launch.Substitution,
+    mobile_caps: str | launch.Substitution,
+    sensors_json: str | launch.Substitution,
+    params_overlay: str | launch.Substitution,
+) -> YAMLMergeSubstitution:
+    """The values of the `${...}` placeholders in the nav2 parameter files."""
+    nav2_params = _overlaid_nav2_yaml(params_overlay)
+    interplanner_cfg = nav2_cfg('interplanners', inter_planner, 'interplanner_config.yaml')
+    interplanner_yaml = YAMLFileSubstitution(interplanner_cfg)
+
+    def retrieve(key: str) -> YAMLRetrieveSubstitution:
+        return YAMLRetrieveSubstitution(interplanner_yaml, key)
+
+    return YAMLMergeSubstitution(
+        YAMLFileSubstitution(nav2_cfg('defaults', 'model_params.yaml')),
+        YAMLFileSubstitution(mobile_caps),
+        Nav2SubBlockYAML(mobile_caps),
+        Nav2CollisionDerivedYAML(mobile_caps, sensors_json, nav2_params),
+        Nav2KinematicsDerivedYAML(mobile_caps, nav2_params),
+        SensorsDerivedYAML(mobile_caps, sensors_json, frame),
+        YAMLFileSubstitution(nav2_cfg('defaults', 'controller_config.yaml')),
+        YAMLFileSubstitution(nav2_cfg('controllers', local_planner, 'controller_config.yaml')),
+        YAMLFileSubstitution(nav2_cfg('defaults', 'planner_config.yaml')),
+        YAMLFileSubstitution(nav2_cfg('planners', global_planner, 'planner_config.yaml')),
+        YAMLFileSubstitution(nav2_cfg('defaults', 'interplanner_config.yaml')),
+        YAMLFileSubstitution(interplanner_cfg),
+        YAMLSelectSubstitution(YAMLFileSubstitution(params_overlay, default={}), 'substitutions'),
+        YAMLFileSubstitution.from_dict(
+            {
+                'frame': frame,
+                'base_frame': base_frame,
+                'arena_env_node': arena_env_node,
+                'env_namespace': env_namespace,
+                'namespace': namespace,
+                'map_topic': PythonExpression(['"', namespace, '/map" if "', mapping, '" == "slam" else "', arena_env_node, '/map"']),
+                'scan_topic': scan_topic,
+                'default_nav_to_pose_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_to_pose_bt_xml'),
+                'default_nav_through_poses_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_through_poses_bt_xml'),
+                'plugin_lib_names': retrieve('bt_navigator/ros__parameters/plugin_lib_names'),
+            },
+            substitute=True,
+        ),
+    )
+
+
+def nav2_parameter_file(substitutions: launch.Substitution, *, namespace: str | launch.Substitution, use_sim_time: str | launch.Substitution, params_overlay: str | launch.Substitution) -> ParameterFile:
+    """`nav2.yaml` with its overlay and placeholders filled in, rooted at the robot's namespace."""
+    return ParameterFile(
+        RewrittenYaml(
+            source_file=YAMLReplaceSubstitution(obj=YAMLFileSubstitution(_overlaid_nav2_yaml(params_overlay)), substitutions=YAMLFileSubstitution(substitutions)),
+            root_key=namespace,
+            param_rewrites={'use_sim_time': use_sim_time},
+            convert_types=True,
+        ),
+        allow_substs=True,
+    )

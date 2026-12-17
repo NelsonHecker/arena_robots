@@ -20,6 +20,7 @@ from arena_rclpy_mixins.shared import Namespace
 from launch import Action
 
 from arena_robots import urdf_facts
+from arena_robots.helpers import Helper
 from arena_robots.request import InstanceRequest
 from arena_robots.Sensor import SensorType
 from arena_robots.sensor_geometry import parse_sensor_geometry
@@ -117,44 +118,38 @@ class Bringup(ABC):
         sensors: list[SensorSpec] | None = None,
     ) -> list[Action]: ...
 
-    def telemetry_actions(self, *, acoustics: bool = True) -> list[Action]:
+    def helpers(
+        self,
+        *,
+        use_sim_time: bool = True,
+        frame: str = "",
+        arena_env_node: str = "",
+        env_namespace: str = "",
+        sensors: list[SensorSpec] | None = None,
+        **_: object,
+    ) -> list[Helper]:
+        """The small Python nodes this part of the robot needs, given the arguments of `_launch_actions`."""
+        return []
+
+    def telemetry_helpers(self, *, acoustics: bool = True) -> list[Helper]:
         """The power and, with acoustics, ego-noise publishers of the robot."""
         from ament_index_python.packages import get_package_share_directory as get_share
-        from launch_ros.actions import Node
 
-        nodes = []
+        helpers = []
 
         power_params = self.robot.power_profile(self.caps)
         if power_params is not None:
-            nodes.append(
-                Node(
-                    package='arena_robots',
-                    executable='power_publisher',
-                    name='power_publisher',
-                    namespace=str(self.namespace),
-                    parameters=[power_params],
-                    output='screen',
-                )
-            )
+            helpers.append(Helper("arena_robots.power_publisher:PowerPublisher", "power_publisher", power_params))
 
         if not acoustics:
-            return nodes
+            return helpers
 
         profile = self.caps.acoustics
         profile_path = self._temp_yaml("acoustics_profile", profile.raw) if profile is not None else os.path.join(get_share('arena_robots'), 'config', 'acoustic_profile.yaml')
         if os.path.isfile(profile_path):
-            nodes.append(
-                Node(
-                    package='arena_robots',
-                    executable='acoustics_publisher',
-                    name='acoustics_publisher',
-                    namespace=str(self.namespace),
-                    parameters=[{'robot_name': self.robot.name, 'profile_path': profile_path}],
-                    output='screen',
-                )
-            )
+            helpers.append(Helper("arena_robots.acoustics_publisher:AcousticsPublisher", "acoustics_publisher", {'robot_name': self.robot.name, 'profile_path': profile_path}))
 
-        return nodes
+        return helpers
 
     @property
     def requires(self) -> frozenset[str]:

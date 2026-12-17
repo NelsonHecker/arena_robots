@@ -210,17 +210,31 @@ def test_an_overlay_cannot_put_collision_monitor_on_the_public_cmd_vel(tmp_path)
     assert _collision_out("false", str(overlay)) == "cmd_vel_monitored"
 
 
-def test_the_unstamper_follows_sim_time_from_monitored_to_the_public_cmd_vel():
-    from launch_ros.actions import Node
+def _helpers(**kwargs: object) -> dict:
+    from arena_robots.bringup.mobile.nav2 import Nav2Bringup
+    from arena_robots.Robot import RobotIdentifier
 
-    entities, context = _entities("static", planner_only="false", train_mode="false")
-    unstamper = _node(entities, "twist_unstamper")
-    assert _all_params(unstamper, context, "twist_unstamper")["use_sim_time"] is True
-    assert isinstance(unstamper, Node)
-    assert dict(unstamper.expanded_remapping_rules or []) == {"cmd_vel_in": "cmd_vel_monitored", "cmd_vel_out": "cmd_vel"}
+    robot = RobotIdentifier("jackal").resolve_sync()
+    return {helper.name: helper for helper in Nav2Bringup(robot, NAMESPACE).helpers(frame="env_0/jackal/", sensors=robot.effective_sensors({}), **kwargs)}
+
+
+def test_the_unstamper_follows_sim_time_from_monitored_to_the_public_cmd_vel():
+    unstamper = _helpers(use_sim_time=True)["twist_unstamper"]
+    assert unstamper.parameters == {"use_sim_time": True}
+    assert unstamper.remappings == {"cmd_vel_in": "cmd_vel_monitored", "cmd_vel_out": "cmd_vel"}
 
 
 def test_train_mode_starts_no_unstamper():
-    entities, _ = _entities("static", planner_only="false", train_mode="true")
-    with pytest.raises(ValueError):
-        _node(entities, "twist_unstamper")
+    assert list(_helpers(train_mode=True)) == ["clearance_speed_relay"]
+
+
+def test_the_clearance_relay_reads_the_limit_the_collision_monitor_enforces():
+    from launch import LaunchContext
+
+    helpers = _helpers(use_sim_time=True)
+    (root,) = yaml.safe_load(Path(helpers["clearance_speed_relay"].parameters.evaluate(LaunchContext())).read_text()).values()
+    relay = root["clearance_speed_relay"]["ros__parameters"]
+    assert relay["use_sim_time"] is True
+    cap = root["collision_monitor"]["ros__parameters"]["ClearanceLimit"]["linear_limit"]
+    top = root["velocity_smoother"]["ros__parameters"]["max_velocity"][0]
+    assert relay["limit_percentage"] == pytest.approx(100.0 * cap / top)

@@ -2,22 +2,15 @@
 
 import os
 
-from arena_bringup.future import PythonExpression
 from arena_rclpy_mixins.launch_argument import LaunchArgument
-from arena_bringup.substitutions import YAMLDropSubstitution, YAMLFileSubstitution, YAMLMergeSubstitution, YAMLReplaceSubstitution, YAMLRetrieveSubstitution, YAMLSelectSubstitution
-from arena_robots.nav2 import (
-    Nav2CollisionDerivedYAML,
-    Nav2KinematicsDerivedYAML,
-    Nav2SubBlockYAML,
-    SensorsDerivedYAML,
-)
+from arena_bringup.substitutions import YAMLFileSubstitution, YAMLReplaceSubstitution
+from arena_robots.nav2 import nav2_cfg, nav2_parameter_file, nav2_substitutions
 from launch import LaunchDescription, SomeSubstitutionsType
 from launch.actions import GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node, SetRemap
-from launch_ros.descriptions import ParameterFile, ParameterValue
-from launch_ros.substitutions import FindPackageShare
+from launch_ros.descriptions import ParameterFile
 from nav2_common.launch import RewrittenYaml
 
 
@@ -25,8 +18,6 @@ MAPPING_MODES = ('static', 'slam')  # static = the env's map server, slam = buil
 
 
 def generate_launch_description():
-    robots_root = FindPackageShare('arena_robots')
-
     ld_items = []
     LaunchArgument.auto_append(ld_items)
 
@@ -49,56 +40,20 @@ def generate_launch_description():
     mobile_caps = LaunchArgument('mobile_caps', description='Path of the effective mobile cap file the nav2 parameters derive from.')
     scan_topic = LaunchArgument('scan_topic', default_value='', description='Laserscan topic of the SLAM mapper (empty = none).')
 
-    def nav2_cfg(*parts):
-        return PathJoinSubstitution([robots_root, 'config', 'nav2', *parts])
-
-    mobile_path = mobile_caps.substitution
-    interplanner_cfg = nav2_cfg('interplanners', inter_planner.substitution, 'interplanner_config.yaml')
-    interplanner_yaml = YAMLFileSubstitution(interplanner_cfg)
-    overlay = YAMLFileSubstitution(params_overlay.substitution, default={})
-
-    def retrieve(key):
-        return YAMLRetrieveSubstitution(interplanner_yaml, key)
-
-    nav2_params = YAMLMergeSubstitution(
-        YAMLFileSubstitution(nav2_cfg('nav2.yaml')),
-        YAMLDropSubstitution(overlay, 'substitutions'),
-    )
-
-    substitutions = YAMLMergeSubstitution(
-        YAMLFileSubstitution(nav2_cfg('defaults', 'model_params.yaml')),
-        YAMLFileSubstitution(mobile_path),
-        Nav2SubBlockYAML(mobile_path),
-        Nav2CollisionDerivedYAML(mobile_path, sensors_json.substitution, nav2_params),
-        Nav2KinematicsDerivedYAML(mobile_path, nav2_params),
-        SensorsDerivedYAML(mobile_path, sensors_json.substitution, frame.substitution),
-        YAMLFileSubstitution(nav2_cfg('defaults', 'controller_config.yaml')),
-        YAMLFileSubstitution(nav2_cfg('controllers', local_planner.substitution, 'controller_config.yaml')),
-        YAMLFileSubstitution(nav2_cfg('defaults', 'planner_config.yaml')),
-        YAMLFileSubstitution(nav2_cfg('planners', global_planner.substitution, 'planner_config.yaml')),
-        YAMLFileSubstitution(nav2_cfg('defaults', 'interplanner_config.yaml')),
-        YAMLFileSubstitution(interplanner_cfg),
-        YAMLSelectSubstitution(overlay, 'substitutions'),
-        YAMLFileSubstitution.from_dict(
-            {
-                'frame': frame.substitution,
-                'base_frame': base_frame.substitution,
-                **arena_env_node.dict,
-                **env_namespace.dict,
-                'namespace': namespace.substitution,
-                'map_topic': PythonExpression(['"', namespace.substitution, '/map" if "', mapping.substitution, '" == "slam" else "', arena_env_node.substitution, '/map"']),
-                'scan_topic': scan_topic.substitution,
-                'default_nav_to_pose_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_to_pose_bt_xml'),
-                'default_nav_through_poses_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_through_poses_bt_xml'),
-                'plugin_lib_names': retrieve('bt_navigator/ros__parameters/plugin_lib_names'),
-            },
-            substitute=True,
-        ),
-    )
-
-    substituted_parameters = YAMLReplaceSubstitution(
-        obj=YAMLFileSubstitution(nav2_params),
-        substitutions=YAMLFileSubstitution(substitutions),
+    substitutions = nav2_substitutions(
+        namespace=namespace.substitution,
+        frame=frame.substitution,
+        base_frame=base_frame.substitution,
+        arena_env_node=arena_env_node.substitution,
+        env_namespace=env_namespace.substitution,
+        global_planner=global_planner.substitution,
+        local_planner=local_planner.substitution,
+        inter_planner=inter_planner.substitution,
+        mapping=mapping.substitution,
+        scan_topic=scan_topic.substitution,
+        mobile_caps=mobile_caps.substitution,
+        sensors_json=sensors_json.substitution,
+        params_overlay=params_overlay.substitution,
     )
 
     slam_params = ParameterFile(
@@ -111,17 +66,7 @@ def generate_launch_description():
         allow_substs=True,
     )
 
-    nav2_configured_params = ParameterFile(
-        RewrittenYaml(
-            source_file=substituted_parameters,
-            root_key=namespace.substitution,
-            param_rewrites={
-                'use_sim_time': use_sim_time.substitution,
-            },
-            convert_types=True,
-        ),
-        allow_substs=True,
-    )
+    nav2_configured_params = nav2_parameter_file(substitutions, namespace=namespace.substitution, use_sim_time=use_sim_time.substitution, params_overlay=params_overlay.substitution)
 
     full_lifecycle_nodes = ['controller_server', 'smoother_server', 'planner_server', 'behavior_server', 'bt_navigator', 'waypoint_follower', 'velocity_smoother', 'collision_monitor', 'collision_detector']
 
@@ -187,19 +132,7 @@ def generate_launch_description():
                     parameters=[nav2_configured_params, {'cmd_vel_out_topic': 'cmd_vel_sink' if is_train_mode else 'cmd_vel_monitored'}],
                 ),
                 Node(package='nav2_collision_monitor', executable='collision_detector', name='collision_detector', output='screen', parameters=[nav2_configured_params]),
-                Node(package='arena_robots', executable='clearance_speed_relay', name='clearance_speed_relay', output='screen', parameters=[nav2_configured_params]),
             ]
-            if not is_train_mode:
-                nav2_nodes.append(
-                    Node(
-                        package='twist_stamper',
-                        executable='twist_unstamper',
-                        name='twist_unstamper',
-                        output='screen',
-                        parameters=[{'use_sim_time': ParameterValue(use_sim_time.substitution, value_type=bool)}],
-                        remappings=[('cmd_vel_in', 'cmd_vel_monitored'), ('cmd_vel_out', 'cmd_vel')],
-                    )
-                )
 
         if slam:
             lifecycle_nodes = ['slam_toolbox', *lifecycle_nodes]

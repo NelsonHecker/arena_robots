@@ -2,10 +2,12 @@
 
 from arena_rclpy_mixins.launch_argument import LaunchArgument
 from arena_robots.bringup import check_caps, BRINGUPS
+from arena_robots.helpers import helper_actions
 from arena_robots.request import InstanceRequest
 from arena_robots.Robot import RobotIdentifier
 from launch import LaunchDescription
-from launch.actions import OpaqueFunction
+from launch.actions import GroupAction, OpaqueFunction
+from launch_ros.actions import PushRosNamespace
 
 
 def generate_launch_description():
@@ -21,7 +23,7 @@ def generate_launch_description():
 
     def _compose(context, *args, **kwargs):
         name = robot_arg.substitution.perform(context)
-        ns = namespace_arg.substitution.perform(context)
+        ns = '/' + namespace_arg.substitution.perform(context).strip('/')
         kind = bringup_arg.substitution.perform(context)
         cap = cap_arg.substitution.perform(context)
         use_sim_time_str = use_sim_time_arg.substitution.perform(context)
@@ -34,10 +36,8 @@ def generate_launch_description():
         check_caps(bringup)
 
         bringup_actions = bringup._launch_actions(use_sim_time=use_sim_time, frame=frame)
+        helpers = [*bringup.telemetry_helpers(), *bringup.helpers(use_sim_time=use_sim_time, frame=frame)]
 
-        actions = [*bringup_actions]
-        actions.extend(bringup.telemetry_actions())
-
-        return actions
+        return [GroupAction([PushRosNamespace(ns), *bringup_actions, *helper_actions(helpers, ns)])]
 
     return LaunchDescription([*ld_items, OpaqueFunction(function=_compose)])

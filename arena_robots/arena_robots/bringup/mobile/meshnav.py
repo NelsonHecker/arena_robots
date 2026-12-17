@@ -14,6 +14,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import Action
 
 from arena_robots.bringup import Bringup, BringupMeta
+from arena_robots.helpers import Helper
 from arena_robots.Sensor import SensorSpec, SensorType, resolve_topic
 from arena_robots.task_kinds import TaskKind
 
@@ -234,12 +235,15 @@ class MeshNavBringup(Bringup):
                 output="screen",
                 parameters=[{**params, "use_sim_time": use_sim_time}],
             ),
-            Node(
-                package="twist_stamper",
-                executable="twist_unstamper",
-                name="meshnav_unstamper",
-                namespace=str(self.namespace),
-                parameters=[{"use_sim_time": use_sim_time}],
-                remappings=[("cmd_vel_in", "move_base_flex/cmd_vel"), ("cmd_vel_out", "cmd_vel")],
-            ),
+        ]
+
+    def helpers(self, *, use_sim_time: bool = True, **_: object) -> list[Helper]:
+        return [
+            Helper(
+                "twist_stamper.twist_unstamper:TwistUnstamper",
+                "twist_unstamper",
+                {"use_sim_time": use_sim_time},
+                {"cmd_vel_in": "move_base_flex/cmd_vel", "cmd_vel_out": "cmd_vel"},
+                rename="meshnav_unstamper",
+            )
         ]
