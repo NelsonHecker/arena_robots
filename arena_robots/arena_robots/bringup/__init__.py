@@ -4,7 +4,7 @@ import functools
 import json
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
 import attrs
@@ -165,6 +165,28 @@ def check_caps(bringup: Bringup) -> None:
     missing = bringup.requires - available
     if missing:
         raise AdapterCapMismatch(f"Bringup {bringup.kind!r} requires caps {sorted(missing)} but robot {bringup.robot.name!r} only advertises {sorted(available)}")
+
+
+def task_server(bringups: Sequence[Bringup], *, frame: str, use_sim_time: bool) -> Action:
+    """The launch of the task server for the parts of one robot, in the namespace of the group it is in."""
+    from launch_ros.actions import Node
+
+    robot = bringups[0]
+    return Node(
+        package="arena_robots",
+        executable="task_server",
+        name="task_server",
+        parameters=[
+            {
+                "robot_name": robot.robot.name,
+                "bringup_caps": [b.cap for b in bringups],
+                "bringup_kinds": [b.kind for b in bringups],
+                "request_json": robot.request.dumps(),
+                "frame": frame,
+                "use_sim_time": use_sim_time,
+            }
+        ],
+    )
 
 
 from arena_rclpy_mixins.registry import ClassRegistry

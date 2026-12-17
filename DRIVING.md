@@ -2,7 +2,7 @@
 
 ## Overview
 
-`arena_robots` exposes a single launch entry point (`bringup.launch.py`) that
+`arena_robots` exposes a single launch entry point (`standalone.launch.py`) that
 brings up a nav stack + a `task_server` node in a given namespace. The
 `task_server` advertises arena IDL action servers, one per `TaskKind` the
 chosen bringup supports. Clients send goals to those endpoints; the
@@ -12,7 +12,7 @@ is one consumer of this surface; any ROS 2 process or CLI can be another.
 ## Launch a robot standalone
 
 ```bash
-ros2 launch arena_robots bringup.launch.py \
+ros2 launch arena_robots standalone.launch.py \
     robot:=husky \
     namespace:=husky_1 \
     bringup:=nav2 \
@@ -127,6 +127,6 @@ until its goal is cancelled.
 
 ## Real-robot caveat
 
-`bringup.launch.py` starts no `robot_state_publisher`, the simulators launch
+`standalone.launch.py` starts no `robot_state_publisher`, the simulators launch
 it. For real-robot deployments, launch your own `robot_state_publisher` with
-`use_sim_time:=false` alongside `bringup.launch.py`.
+`use_sim_time:=false` alongside `standalone.launch.py`.

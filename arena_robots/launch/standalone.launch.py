@@ -1,7 +1,7 @@
 """Standalone robot bringup launch (no task_generator)."""
 
 from arena_rclpy_mixins.launch_argument import LaunchArgument
-from arena_robots.bringup import check_caps, BRINGUPS
+from arena_robots.bringup import check_caps, task_server, BRINGUPS
 from arena_robots.helpers import helper_actions
 from arena_robots.request import InstanceRequest
 from arena_robots.Robot import RobotIdentifier
@@ -38,6 +38,6 @@ def generate_launch_description():
         bringup_actions = bringup._launch_actions(use_sim_time=use_sim_time, frame=frame)
         helpers = [*bringup.telemetry_helpers(), *bringup.helpers(use_sim_time=use_sim_time, frame=frame)]
 
-        return [GroupAction([PushRosNamespace(ns), *bringup_actions, *helper_actions(helpers, ns)])]
+        return [GroupAction([PushRosNamespace(ns), *bringup_actions, task_server([bringup], frame=frame, use_sim_time=use_sim_time), *helper_actions(helpers, ns)])]
 
     return LaunchDescription([*ld_items, OpaqueFunction(function=_compose)])

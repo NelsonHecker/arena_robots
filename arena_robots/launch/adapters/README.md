@@ -3,7 +3,7 @@
 This directory contains per-bringup-kind launch files. They are implementation
 details of `arena_robots.bringup.*` classes, not public entry points.
 
-The public entry point is [`launch/bringup.launch.py`](../bringup.launch.py).
+The public entry point is [`launch/standalone.launch.py`](../standalone.launch.py).
 Users invoke that file; it selects and includes the appropriate file here based
 on the `bringup` argument.
 
@@ -98,7 +98,7 @@ The small Python nodes of a robot share one process, `robot_helper`, started by
 node class, its parameters and its remaps. `Bringup.telemetry_helpers()` gives the
 `power_publisher` and `acoustics_publisher` of the robot, `Bringup.helpers()` what one part
 needs: `nav2` the `clearance_speed_relay` and `twist_unstamper`, `meshnav` its
-`meshnav_unstamper`. `RobotManager` and `launch/bringup.launch.py` collect them.
+`meshnav_unstamper`. `RobotManager` and `launch/standalone.launch.py` collect them.
 The nodes keep names, topics and parameters of their own. One that fails to start is logged
 and the others run, and an exception in a callback is logged and the node goes on. If the
 process exits, the launch logs an error that names the nodes which are gone. Nothing restarts it.
