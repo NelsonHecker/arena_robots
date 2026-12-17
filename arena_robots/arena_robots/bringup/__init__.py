@@ -117,7 +117,8 @@ class Bringup(ABC):
         sensors: list[SensorSpec] | None = None,
     ) -> list[Action]: ...
 
-    def telemetry_actions(self) -> list[Action]:
+    def telemetry_actions(self, *, acoustics: bool = True) -> list[Action]:
+        """The power and, with acoustics, ego-noise publishers of the robot."""
         from ament_index_python.packages import get_package_share_directory as get_share
         from launch_ros.actions import Node
 
@@ -136,8 +137,11 @@ class Bringup(ABC):
                 )
             )
 
-        acoustics = self.caps.acoustics
-        profile_path = self._temp_yaml("acoustics_profile", acoustics.raw) if acoustics is not None else os.path.join(get_share('arena_robots'), 'config', 'acoustic_profile.yaml')
+        if not acoustics:
+            return nodes
+
+        profile = self.caps.acoustics
+        profile_path = self._temp_yaml("acoustics_profile", profile.raw) if profile is not None else os.path.join(get_share('arena_robots'), 'config', 'acoustic_profile.yaml')
         if os.path.isfile(profile_path):
             nodes.append(
                 Node(
