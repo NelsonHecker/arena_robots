@@ -5,6 +5,11 @@ controller_plugins_dict:
       plugin: "nav2_rotation_shim_controller::RotationShimController"
       primary_controller: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
       desired_linear_vel: ${max_linear_vel}
+      min_lookahead_dist: ${pursuit_min_lookahead}
+      max_lookahead_dist: ${pursuit_max_lookahead}
+      lookahead_time: ${pursuit_lookahead_time}
+      use_velocity_scaled_lookahead_dist: true
+      regulated_linear_scaling_min_radius: ${pursuit_slowdown_radius}
       angular_dist_threshold: 0.785
       forward_sampling_distance: ${shim_sampling_distance:-0.5}
       angular_disengage_threshold: 0.3925

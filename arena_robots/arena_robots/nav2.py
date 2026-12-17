@@ -36,6 +36,10 @@ DWB_FORWARD_POINT_DISTANCE = 0.1  # m
 DWB_MIN_FORWARD_PRUNE_DISTANCE = 2.0  # m
 SHIM_PLAN_AGE = 1.0  # s
 SHIM_MIN_SAMPLING_DISTANCE = 0.5  # m
+PURSUIT_MIN_LOOKAHEAD = 0.6  # m
+PURSUIT_LOOKAHEAD_TIME = 1.2  # s
+PURSUIT_MIN_SLOWDOWN_RADIUS = 0.9  # m
+PURSUIT_SLOWDOWN_RADIUS_TIME = 1.8  # s
 
 _CLEARING_SUFFIX = "_clearing"
 _VOLUMETRIC_MAX_OBSTACLE_HEIGHT = 0.8
@@ -366,6 +370,17 @@ def shim_speed_params(mobile: MobileSpec) -> dict[str, typing.Any]:
     return {'shim_sampling_distance': max(SHIM_MIN_SAMPLING_DISTANCE, _top_speed(mobile) * SHIM_PLAN_AGE)}
 
 
+def pursuit_speed_params(mobile: MobileSpec) -> dict[str, typing.Any]:
+    """Lookahead of pure pursuit and the curve radius below which it slows down, both growing with the speed of the base."""
+    speed = _top_speed(mobile)
+    return {
+        'pursuit_min_lookahead': PURSUIT_MIN_LOOKAHEAD,
+        'pursuit_max_lookahead': max(PURSUIT_MIN_LOOKAHEAD, speed * PURSUIT_LOOKAHEAD_TIME),
+        'pursuit_lookahead_time': PURSUIT_LOOKAHEAD_TIME,
+        'pursuit_slowdown_radius': max(PURSUIT_MIN_SLOWDOWN_RADIUS, speed * PURSUIT_SLOWDOWN_RADIUS_TIME),
+    }
+
+
 def mppi_speed_params(mobile: MobileSpec, nav2_params: dict[str, typing.Any]) -> dict[str, typing.Any]:
     """MPPI horizon, path length and speed sampling that reach the base's top speed inside the local costmap, empty for a base without one."""
     speed = _top_speed(mobile)
@@ -385,8 +400,8 @@ def mppi_speed_params(mobile: MobileSpec, nav2_params: dict[str, typing.Any]) ->
 class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
     """Emit controller-agnostic velocity/acceleration keys from the top-level
     ``velocity_limits``/``acceleration_limits`` in the mobile section of caps.yaml, the
-    ``motion_model`` of the base, the ``turning_radius`` of a car-like one, the keys of `dwb_speed_params`
-    and `shim_speed_params` and, given the nav2 params, those of `mppi_speed_params`.
+    ``motion_model`` of the base, the ``turning_radius`` of a car-like one, the keys of `dwb_speed_params`,
+    `shim_speed_params` and `pursuit_speed_params` and, given the nav2 params, those of `mppi_speed_params`.
 
     These are the planner envelope (what nav2 may sample), not the hardware
     envelope (motor firmware / ``diff_drive_controller`` clip downstream).
@@ -411,6 +426,7 @@ class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
             out['turning_radius'] = mobile.min_turning_radius
         out.update(dwb_speed_params(mobile))
         out.update(shim_speed_params(mobile))
+        out.update(pursuit_speed_params(mobile))
         vel = mobile.velocity_limits
         if vel is None:
             launch.logging.get_logger('nav2').warning(f"{path_str} has no velocity_limits, the controllers plan at {FALLBACK_LINEAR_VEL} m/s")

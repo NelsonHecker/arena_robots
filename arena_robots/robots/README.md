@@ -240,7 +240,10 @@ faster than the pruned path over the horizon, so the path covers top speed times
 horizon, the horizon shortens from 5.6 s until that fits the local costmap, and the
 speed sampling widens above 1 m/s. DWB gets `${dwb_forward_prune_distance}`, the path
 length its rollout covers at top speed, and the rotation shim `${shim_sampling_distance}`,
-a heading point the base has not passed yet when a new plan arrives. The velocity smoother reads its lateral entries from
+a heading point the base has not passed yet when a new plan arrives. Pure pursuit, alone or
+under the shim, looks ahead as far as the base drives in 1.2 s at its current speed, between
+`${pursuit_min_lookahead}` (0.6 m) and `${pursuit_max_lookahead}` at top speed, and slows down in
+curves tighter than `${pursuit_slowdown_radius}`, top speed times 1.8 s and at least 0.9 m. The velocity smoother reads its lateral entries from
 `max_lateral_vel`, `min_lateral_vel`, `lateral_acc` and `lateral_decel`, 0 for a
 robot whose `velocity_limits` have no `lateral` (`lateral_acc` is the linear
 acceleration when only the velocity is lateral). The HATEB footprint model takes

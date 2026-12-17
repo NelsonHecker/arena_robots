@@ -30,8 +30,10 @@ velocity and acceleration limits, `${motion_model}` (`Omni`, `Ackermann` or `Dif
 for a car-like robot only `${turning_radius}`, and the horizon, path length and speed
 sampling MPPI needs to reach the robot's top speed (`${mppi_time_steps}`,
 `${mppi_prune_distance}`, `${mppi_v_std}`), the path length DWB needs for it
-(`${dwb_forward_prune_distance}`) and the heading point of the rotation shim
-(`${shim_sampling_distance}`).
+(`${dwb_forward_prune_distance}`), the heading point of the rotation shim
+(`${shim_sampling_distance}`) and the lookahead of pure pursuit, alone or under the shim
+(`${pursuit_min_lookahead}`, `${pursuit_max_lookahead}`, `${pursuit_lookahead_time}`)
+and the curve radius below which it slows down (`${pursuit_slowdown_radius}`).
 
 ### `controller.launch.py` (optional side-car)
 

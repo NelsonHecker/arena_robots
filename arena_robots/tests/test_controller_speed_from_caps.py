@@ -61,6 +61,17 @@ def test_the_shim_heading_point_moves_out_with_the_top_speed(speed: float, dista
     assert plugin["forward_sampling_distance"] == distance
 
 
+@pytest.mark.parametrize("controller", ["regulated_pure_pursuit", "rotation_shim"])
+@pytest.mark.parametrize(("speed", "lookahead", "radius"), [(0.31, 0.6, 0.9), (0.5, 0.6, 0.9), (2.0, 2.4, 3.6)])
+def test_pursuit_looks_further_ahead_and_eases_into_curves_with_the_top_speed(controller: str, speed: float, lookahead: float, radius: float, tmp_path: Path) -> None:
+    plugin = _follow_path(tmp_path, controller, {"velocity_limits": {"linear": [-speed, speed], "angular": [-2.0, 2.0]}})
+    assert plugin["use_velocity_scaled_lookahead_dist"] is True
+    assert plugin["min_lookahead_dist"] == 0.6
+    assert plugin["max_lookahead_dist"] == pytest.approx(lookahead)
+    assert plugin["lookahead_time"] * speed <= plugin["max_lookahead_dist"]
+    assert plugin["regulated_linear_scaling_min_radius"] == pytest.approx(radius)
+
+
 def test_graceful_slows_down_only_below_the_distance_of_its_target(tmp_path: Path) -> None:
     plugin = _follow_path(tmp_path, "graceful", {"velocity_limits": {"linear": [-1.0, 1.0], "angular": [-2.0, 2.0]}})
     assert plugin["slowdown_radius"] < plugin["max_lookahead"]

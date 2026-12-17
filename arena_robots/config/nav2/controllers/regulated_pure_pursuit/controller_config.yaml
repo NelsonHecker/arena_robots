@@ -5,18 +5,17 @@ controller_plugins_dict:
   FollowPath:
     plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
     desired_linear_vel: ${max_linear_vel}
-    lookahead_dist: 0.6
-    min_lookahead_dist: 0.3
-    max_lookahead_dist: 0.9
-    lookahead_time: 1.5
+    min_lookahead_dist: ${pursuit_min_lookahead}
+    max_lookahead_dist: ${pursuit_max_lookahead}
+    lookahead_time: ${pursuit_lookahead_time}
     rotate_to_heading_angular_vel: ${max_angular_vel}
     transform_tolerance: 0.1
-    use_velocity_scaled_lookahead_dist: false
+    use_velocity_scaled_lookahead_dist: true
     min_approach_linear_velocity: 0.05
     max_allowed_time_to_collision_up_to_carrot: 1.0
     use_regulated_linear_velocity_scaling: true
     use_cost_regulated_linear_velocity_scaling: false
-    regulated_linear_scaling_min_radius: 0.9
+    regulated_linear_scaling_min_radius: ${pursuit_slowdown_radius}
     regulated_linear_scaling_min_speed: 0.25
     use_rotate_to_heading: true
     allow_reversing: false
