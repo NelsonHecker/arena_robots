@@ -14,7 +14,7 @@ on the `bringup` argument.
 Internals of `arena_robots.bringup.nav2.Nav2Bringup`. Instantiates a full nav2
 stack (map server, AMCL, planner, controller, bt_navigator, lifecycle manager)
 in the given namespace. Accepts launch arguments for planner selection
-(`global_planner`, `local_planner`, `inter_planner`), sim time, costmap frame,
+(`planner`, `controller`, `inter_planner`), sim time, costmap frame,
 and an optional `arena_env_node` name for map topic remapping (empty
 string = no remap, which is the standalone default). The companion
 `env_namespace` arg (the env-root namespace, e.g. `/arena/env_0`) is
@@ -23,7 +23,7 @@ not live under `arena_env_node`, such as `door_mask` for
 `nav2_mask_overlay_layer`. Planner selection is
 typically driven from
 [cap-scoped overrides](../../../../arena_bringup/BRINGUP.md#cap-scoped-overrides)
-at launch (`robot.mobile.local_planner:=teb`, etc.) which the task-generator
+at launch (`robot.mobile.controller:=teb`, etc.) which the task-generator
 forwards to this launch file. `params_overlay` names a YAML file (a bare name
 resolves to `config/nav2/overlays/<name>.yaml`) merged over `nav2.yaml`. Its
 top-level `substitutions:` mapping is instead merged over the planner configs,

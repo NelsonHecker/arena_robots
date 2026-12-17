@@ -4,7 +4,7 @@ import functools
 import json
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
 import attrs
@@ -60,6 +60,7 @@ class Bringup(ABC):
     kind: ClassVar[str]
     _bringup_meta: ClassVar[BringupMeta]
     task_handlers: ClassVar[dict[TaskKind, Callable[[], type[TaskHandler]]]] = {}
+    renamed: ClassVar[dict[str, str]] = {}
 
     def __init__(self, robot: RobotView, namespace: str, *, frame: str = "", request: InstanceRequest | None = None) -> None:
         self.robot = robot
@@ -75,6 +76,20 @@ class Bringup(ABC):
     def caps(self) -> RobotCaps:
         """The instance's effective caps: parts, frame overrides and cap overrides applied."""
         return self.request.caps_of(self.robot)
+
+    @classmethod
+    def canonical(cls, settings: Mapping[str, object]) -> tuple[dict[str, object], list[str]]:
+        """The settings under their current names, the current name winning, and the deprecated names used."""
+        out = {key: value for key, value in settings.items() if key not in cls.renamed}
+        used = [key for key in settings if key in cls.renamed]
+        for key in used:
+            out.setdefault(cls.renamed[key], settings[key])
+        return out, used
+
+    @classmethod
+    def unknown_settings(cls, settings: Iterable[str]) -> list[str]:
+        """The settings this bringup does not read, empty for a bringup that does not check them."""
+        return []
 
     def _temp_yaml(self, stem: str, data: dict) -> str:
         return str(content_addressed(yaml.safe_dump(data).encode(), ".yaml", stem=f"{stem}_"))

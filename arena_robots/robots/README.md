@@ -303,7 +303,7 @@ path back-tracking fails across some stair terraces.
 
 `rosnav_rl.agent` names the agent directory under `ROSNAV_AGENTS_DIR` (else
 `$ARENA_DATA_DIR/agents`). At launch the `rosnav_rl` bringup, and the `nav2`
-bringup with `local_planner=rosnav_rl`, compare the continuous action ranges in
+bringup with `controller=rosnav_rl`, compare the continuous action ranges in
 the agent's `training_config.yaml` with the instance's effective
 `velocity_limits` (linear, angular, and lateral on a holonomic base) and log a
 warning naming both ranges when they differ. A missing or unreadable agent

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import inspect
 import os
 import typing
+from collections.abc import Iterable
 from typing import ClassVar
 
 from ament_index_python.packages import get_package_share_directory
@@ -39,6 +41,12 @@ def scan_topic(sensors: list[SensorSpec], namespace: str) -> str:
 class Nav2Bringup(Bringup):
     kind = "nav2"
     task_handlers: ClassVar[dict] = {TaskKind.GOTO_POSE: _load_goto_pose_nav2}
+    renamed: ClassVar[dict[str, str]] = {"local_planner": "controller", "global_planner": "planner"}
+
+    @classmethod
+    def unknown_settings(cls, settings: Iterable[str]) -> list[str]:
+        known = inspect.signature(cls._launch_arguments).parameters
+        return [key for key in settings if key not in known or known[key].kind is inspect.Parameter.VAR_KEYWORD]
 
     @property
     def native_action_name(self) -> str:
@@ -53,8 +61,8 @@ class Nav2Bringup(Bringup):
         *,
         use_sim_time: bool = True,
         frame: str = "",
-        global_planner: str = "navfn",
-        local_planner: str = "regulated_pure_pursuit",
+        planner: str = "navfn",
+        controller: str = "regulated_pure_pursuit",
         inter_planner: str = DEFAULT_INTER_PLANNER,
         train_mode: bool = False,
         arena_env_node: str = "",
@@ -68,8 +76,8 @@ class Nav2Bringup(Bringup):
     ) -> dict[str, str]:
         """The arguments of `nav2.launch.py`."""
         agent_name = agent or str(self.caps.mobile.sub("rosnav_rl").get("agent", ""))
-        if local_planner == "rosnav_rl" and not agent_name:
-            raise ValueError(f"nav2 bringup for '{self.robot.name}' with local_planner=rosnav_rl missing required 'agent': set caps.yaml mobile 'rosnav_rl.agent' or pass robot.mobile.agent:=<name>")
+        if controller == "rosnav_rl" and not agent_name:
+            raise ValueError(f"nav2 bringup for '{self.robot.name}' with controller=rosnav_rl missing required 'agent': set caps.yaml mobile 'rosnav_rl.agent' or pass robot.mobile.agent:=<name>")
         if inter_planner == DEFAULT_INTER_PLANNER and self.caps.mobile.min_turning_radius > 0.0:
             inter_planner = NO_SPIN_INTER_PLANNER
         if params_overlay and "/" not in params_overlay:
@@ -82,8 +90,8 @@ class Nav2Bringup(Bringup):
             "use_sim_time": str(use_sim_time).lower(),
             "frame": frame,
             "base_frame": self.caps.body.base_frame,
-            "global_planner": global_planner,
-            "local_planner": local_planner,
+            "global_planner": planner,
+            "local_planner": controller,
             "inter_planner": inter_planner,
             "train_mode": str(train_mode).lower(),
             "arena_env_node": arena_env_node,

@@ -1,7 +1,7 @@
 # Nav2 controllers
 
-One directory per selectable local planner. Pick it at launch with
-`robot.mobile.local_planner:=<name>` (default comes from the robot's `caps.yaml` mobile section
+One directory per selectable controller. Pick it at launch with
+`robot.mobile.nav2.controller:=<name>` or `robot.planner:=<name>` (default comes from the robot's `caps.yaml` mobile section
 `nav2:` block).
 
 ## Layout

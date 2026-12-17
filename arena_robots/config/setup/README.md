@@ -191,7 +191,7 @@ Changing an instance's overrides respawns and relaunches it. The env-wide
 sub-block, a top-level cap field there raises.
 
 Nav2 planner/controller/behavior-tree tuning is not a robot setup file key:
-it is selected at launch time (`robot.planner:=`, see
+it is selected at launch time (`robot.planner:=`, `robot.mobile.nav2.controller:=`, see
 [arena_bringup/launch/README.md](../../../../arena_bringup/launch/README.md)).
 
 ## Examples shipped with arena_robots

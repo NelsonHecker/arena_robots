@@ -31,4 +31,4 @@ mobile:
       - {name: turn_right, linear: 1.0, angular: -1.0}
       - {name: stop, linear: 0.0, angular: 0.0}
 
-  nav2: {local_planner: mppi, global_planner: smac_hybrid}
+  nav2: {controller: mppi, planner: smac_hybrid}
