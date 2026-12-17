@@ -3,7 +3,7 @@
 import rclpy
 import tf2_ros
 from arena_rclpy_mixins.params import Param, declare
-from arena_rclpy_mixins.spin import spin_node
+from arena_rclpy_mixins.spin import create_executor, spin_node
 from arena_rclpy_mixins.Time import TimeNode
 from rclpy.action import ActionServer
 from rclpy.parameter import Parameter
@@ -80,7 +80,7 @@ class TaskServerNode(TimeNode):
 
 def main(args: list[str] | None = None) -> None:
     rclpy.init(args=args)
-    spin_node(TaskServerNode())
+    spin_node(TaskServerNode(), executor=create_executor())
 
 
 if __name__ == "__main__":
