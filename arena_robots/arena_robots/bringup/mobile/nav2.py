@@ -63,6 +63,7 @@ class Nav2Bringup(Bringup):
         params_overlay: str = "",
         agent: str = "",
         mapping: str = "static",
+        composition: bool | str = False,
         **_: object,
     ) -> dict[str, str]:
         """The arguments of `nav2.launch.py`."""
@@ -90,6 +91,7 @@ class Nav2Bringup(Bringup):
             "params_overlay": params_overlay,
             "agent": agent_name,
             "mapping": mapping,
+            "composition": str(composition).lower(),
             "scan_topic": scan_topic(sensors or [], str(self.namespace)),
             **self.planner_launch_arguments(),
         }

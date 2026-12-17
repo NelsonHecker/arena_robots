@@ -11,6 +11,9 @@
   <license>MIT</license>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+
   <exec_depend>arena_assets</exec_depend>
   <exec_depend>arena_bringup</exec_depend>
   <exec_depend>arena_mcp</exec_depend>

@@ -44,6 +44,7 @@ def _planner_params(robot: str, global_planner: str) -> dict:
             "params_overlay": "",
             "agent": "",
             "mapping": "static",
+            "composition": "false",
             "scan_topic": "",
             "mobile_caps": Nav2Bringup(RobotIdentifier(robot).resolve_sync(), f"/env_0/{robot}").planner_launch_arguments()["mobile_caps"],
             "base_frame": "base_link",

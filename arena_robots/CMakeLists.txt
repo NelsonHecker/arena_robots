@@ -3,6 +3,8 @@ project(arena_robots)
 
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_components REQUIRED)
 
 install(
   DIRECTORY robots/
@@ -31,6 +33,12 @@ install(
 )
 
 ament_python_install_package(${PROJECT_NAME})
+
+add_executable(nav2_container src/nav2_container.cpp)
+target_compile_features(nav2_container PRIVATE cxx_std_17)
+set_target_properties(nav2_container PROPERTIES ENABLE_EXPORTS ON)
+target_link_libraries(nav2_container rclcpp::rclcpp rclcpp_components::component_manager)
+install(TARGETS nav2_container DESTINATION lib/${PROJECT_NAME})
 
 install(PROGRAMS scripts/task_server DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/goal_to_plan_bridge DESTINATION lib/${PROJECT_NAME})
