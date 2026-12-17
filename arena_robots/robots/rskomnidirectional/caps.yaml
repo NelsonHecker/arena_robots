@@ -11,6 +11,10 @@ mobile:
       polygon_pub_topic: polygon_stop
       enabled: true
 
+  velocity_limits:
+    linear: [-1.0, 1.0]
+    angular: [-4.0, 4.0]
+
   planar:
     velocity: {linear: [-.inf, .inf], lateral: [-.inf, .inf], angular: [-.inf, .inf]}
     acceleration: {linear: .inf, lateral: .inf, angular: .inf}
@@ -20,13 +24,6 @@ mobile:
     timeout: 0.5
 
   actions:
-    continuous:
-      linear:
-        min: -1.0
-        max: 1.0
-      angular:
-        min: -4.0
-        max: 4.0
     discrete:
       - angular: 0.0
         linear: 0.3

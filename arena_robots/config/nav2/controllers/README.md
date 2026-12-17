@@ -29,7 +29,9 @@ the adapter emits (see `Nav2KinematicsDerivedYAML` / `Nav2CollisionDerivedYAML`)
 velocity and acceleration limits, `${motion_model}` (`Omni`, `Ackermann` or `DiffDrive`),
 for a car-like robot only `${turning_radius}`, and the horizon, path length and speed
 sampling MPPI needs to reach the robot's top speed (`${mppi_time_steps}`,
-`${mppi_prune_distance}`, `${mppi_v_std}`).
+`${mppi_prune_distance}`, `${mppi_v_std}`), the path length DWB needs for it
+(`${dwb_forward_prune_distance}`) and the heading point of the rotation shim
+(`${shim_sampling_distance}`).
 
 ### `controller.launch.py` (optional side-car)
 

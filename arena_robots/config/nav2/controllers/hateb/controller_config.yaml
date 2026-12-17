@@ -35,10 +35,10 @@ controller_plugins_dict:
 
    # robot kinematics
    robot:
-     max_vel_x: ${max_linear_vel:-0.5}
-     max_vel_x_backwards: ${max_linear_vel:-0.5}
+     max_vel_x: ${max_linear_vel}
+     max_vel_x_backwards: ${max_linear_vel}
      max_vel_y: ${max_lateral_vel:-0.0}
-     max_vel_theta: ${max_angular_vel:-1.0}
+     max_vel_theta: ${max_angular_vel}
      acc_lim_x: ${linear_acc:-0.5}
      acc_lim_y: ${lateral_acc:-0.5}
      acc_lim_theta: ${angular_acc:-0.5}

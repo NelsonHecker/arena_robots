@@ -4,13 +4,13 @@ controller_plugins_dict:
   FollowPath:
     plugin: "dwb_core::DWBLocalPlanner"
     debug_trajectory_details: True
-    min_vel_x: ${min_linear_vel:-0.0}
+    min_vel_x: ${min_linear_vel}
     min_vel_y: ${min_lateral_vel:-0.0}
-    max_vel_x: ${max_linear_vel:-0.26}
+    max_vel_x: ${max_linear_vel}
     max_vel_y: ${max_lateral_vel:-0.0}
-    max_vel_theta: ${max_angular_vel:-1.0}
+    max_vel_theta: ${max_angular_vel}
     min_speed_xy: 0.0
-    max_speed_xy: ${max_linear_vel:-0.26}
+    max_speed_xy: ${max_linear_vel}
     min_speed_theta: 0.0
     acc_lim_x: ${linear_acc:-2.5}
     acc_lim_y: ${lateral_acc:-0.0}
@@ -22,6 +22,7 @@ controller_plugins_dict:
     vy_samples: 5
     vtheta_samples: 20
     sim_time: 1.2
+    forward_prune_distance: ${dwb_forward_prune_distance:-2.0}
     linear_granularity: 0.05
     angular_granularity: 0.025
     transform_tolerance: 0.2

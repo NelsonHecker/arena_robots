@@ -9,10 +9,10 @@ controller_plugins_dict:
    vx_std: ${mppi_v_std:-0.2}
    vy_std: ${mppi_v_std:-0.2}
    wz_std: 0.4
-   vx_max: ${max_linear_vel:-0.5}
-   vx_min: ${min_linear_vel:--0.35}
+   vx_max: ${max_linear_vel}
+   vx_min: ${min_linear_vel}
    vy_max: ${max_lateral_vel:-0.5}
-   wz_max: ${max_angular_vel:-1.9}
+   wz_max: ${max_angular_vel}
    ax_max: ${linear_acc:-3.0}
    ax_min: ${linear_decel:--3.0}
    ay_max: ${lateral_acc:-3.0}

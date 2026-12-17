@@ -7,6 +7,7 @@ import typing
 from pathlib import Path
 
 import launch
+import launch.logging
 import launch.utilities
 import yaml
 from arena_bringup.substitutions import YAMLFileSubstitution
@@ -24,10 +25,17 @@ _TYPE_TO_NAV2: dict[str, str] = {
 _DEFAULT_LIDAR_RANGE = 10.0
 
 CLEARANCE_MARGIN = 0.25  # m
+FALLBACK_LINEAR_VEL = 0.5  # m/s
+FALLBACK_ANGULAR_VEL = 1.5  # rad/s
 MPPI_TIME_STEPS = 56
 MPPI_MIN_PRUNE_DISTANCE = 1.7  # m
 MPPI_VX_STD = 0.2  # m/s
 COSTMAP_EDGE_MARGIN = 0.5  # m
+DWB_SIM_TIME = 1.2  # s
+DWB_FORWARD_POINT_DISTANCE = 0.1  # m
+DWB_MIN_FORWARD_PRUNE_DISTANCE = 2.0  # m
+SHIM_PLAN_AGE = 1.0  # s
+SHIM_MIN_SAMPLING_DISTANCE = 0.5  # m
 
 _CLEARING_SUFFIX = "_clearing"
 _VOLUMETRIC_MAX_OBSTACLE_HEIGHT = 0.8
@@ -341,12 +349,26 @@ def motion_model(mobile: MobileSpec) -> str:
     return 'Ackermann' if mobile.min_turning_radius > 0.0 else 'DiffDrive'
 
 
-def mppi_speed_params(mobile: MobileSpec, nav2_params: dict[str, typing.Any]) -> dict[str, typing.Any]:
-    """MPPI horizon, path length and speed sampling that reach the base's top speed inside the local costmap, empty for a base without one."""
+def _top_speed(mobile: MobileSpec) -> float:
     vel = mobile.velocity_limits
     if vel is None:
-        return {}
-    speed = max(abs(bound) for axis in (vel.linear, vel.lateral) if axis is not None for bound in (axis.min, axis.max))
+        return 0.0
+    return max(abs(bound) for axis in (vel.linear, vel.lateral) if axis is not None for bound in (axis.min, axis.max))
+
+
+def dwb_speed_params(mobile: MobileSpec) -> dict[str, typing.Any]:
+    """Path length DWB scores against, long enough for a rollout at the base's top speed."""
+    return {'dwb_forward_prune_distance': max(DWB_MIN_FORWARD_PRUNE_DISTANCE, _top_speed(mobile) * DWB_SIM_TIME + DWB_FORWARD_POINT_DISTANCE)}
+
+
+def shim_speed_params(mobile: MobileSpec) -> dict[str, typing.Any]:
+    """Distance from the plan start to the heading point of the rotation shim, ahead of a base that drives on at top speed while the plan arrives."""
+    return {'shim_sampling_distance': max(SHIM_MIN_SAMPLING_DISTANCE, _top_speed(mobile) * SHIM_PLAN_AGE)}
+
+
+def mppi_speed_params(mobile: MobileSpec, nav2_params: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    """MPPI horizon, path length and speed sampling that reach the base's top speed inside the local costmap, empty for a base without one."""
+    speed = _top_speed(mobile)
     if speed <= 0.0:
         return {}
     period = 1.0 / float(nav2_params['controller_server']['ros__parameters']['controller_frequency'])
@@ -363,8 +385,8 @@ def mppi_speed_params(mobile: MobileSpec, nav2_params: dict[str, typing.Any]) ->
 class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
     """Emit controller-agnostic velocity/acceleration keys from the top-level
     ``velocity_limits``/``acceleration_limits`` in the mobile section of caps.yaml, the
-    ``motion_model`` of the base, the ``turning_radius`` of a car-like one and, given the nav2 params,
-    the keys of `mppi_speed_params`.
+    ``motion_model`` of the base, the ``turning_radius`` of a car-like one, the keys of `dwb_speed_params`
+    and `shim_speed_params` and, given the nav2 params, those of `mppi_speed_params`.
 
     These are the planner envelope (what nav2 may sample), not the hardware
     envelope (motor firmware / ``diff_drive_controller`` clip downstream).
@@ -387,8 +409,13 @@ class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
         out: dict[str, typing.Any] = {'motion_model': motion_model(mobile)}
         if mobile.min_turning_radius > 0.0:
             out['turning_radius'] = mobile.min_turning_radius
+        out.update(dwb_speed_params(mobile))
+        out.update(shim_speed_params(mobile))
         vel = mobile.velocity_limits
-        if vel is not None:
+        if vel is None:
+            launch.logging.get_logger('nav2').warning(f"{path_str} has no velocity_limits, the controllers plan at {FALLBACK_LINEAR_VEL} m/s")
+            out.update(min_linear_vel=-FALLBACK_LINEAR_VEL, max_linear_vel=FALLBACK_LINEAR_VEL, min_angular_vel=-FALLBACK_ANGULAR_VEL, max_angular_vel=FALLBACK_ANGULAR_VEL)
+        else:
             out['min_linear_vel'] = vel.linear.min
             out['max_linear_vel'] = vel.linear.max
             out['min_angular_vel'] = vel.angular.min

@@ -226,7 +226,9 @@ them as params of the ros2_control joint only where `drives.<joint>` authors the
 
 `velocity_limits` and `acceleration_limits` flow into nav2 controller configs
 via `Nav2KinematicsDerivedYAML` substitution; controller YAMLs reference them
-as `${max_linear_vel:-default}` etc. To override a specific controller without
+as `${max_linear_vel}` etc., so `velocity_limits` is the one speed every classical
+controller plans at. A base without it plans at `actions.continuous` with a warning,
+and at 0.5 m/s when it has neither. To override a specific controller without
 touching the `mobile` section, replace the substitution with a literal value in that
 controller YAML. The same substitution emits `${motion_model}`, MPPI's motion
 model (`Omni` when `is_holonomic`, `Ackermann` when `min_turning_radius` is
@@ -236,7 +238,9 @@ planner turn at. MPPI also gets `${mppi_time_steps}`, `${mppi_prune_distance}` a
 `${mppi_v_std}` from the top speed (`mppi_speed_params` in `nav2.py`): it drives no
 faster than the pruned path over the horizon, so the path covers top speed times the
 horizon, the horizon shortens from 5.6 s until that fits the local costmap, and the
-speed sampling widens above 1 m/s. The velocity smoother reads its lateral entries from
+speed sampling widens above 1 m/s. DWB gets `${dwb_forward_prune_distance}`, the path
+length its rollout covers at top speed, and the rotation shim `${shim_sampling_distance}`,
+a heading point the base has not passed yet when a new plan arrives. The velocity smoother reads its lateral entries from
 `max_lateral_vel`, `min_lateral_vel`, `lateral_acc` and `lateral_decel`, 0 for a
 robot whose `velocity_limits` have no `lateral` (`lateral_acc` is the linear
 acceleration when only the velocity is lateral). The HATEB footprint model takes

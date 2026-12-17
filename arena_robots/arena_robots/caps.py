@@ -421,7 +421,7 @@ def _clamp_to_limits(data: dict[str, typing.Any], notes: list[str]) -> None:
 
 
 def normalize_mobile(data: dict[str, typing.Any], overrides: typing.Mapping[str, object], *, label: str, known: frozenset[str], notes: list[str] | None = None) -> dict[str, typing.Any]:
-    """The mobile cap with the planner limits defaulted to an authored ``limits``, ``limits`` materialized from ``planar``, ``actions.continuous`` defaulted to ``velocity_limits``, ``overrides`` applied, and the planner limits clamped to ``limits`` on every axis, a clamp noted unless an override of ``limits`` caused it."""
+    """The mobile cap with the planner limits defaulted to an authored ``limits`` and ``velocity_limits`` to ``actions.continuous`` after it with a note, ``limits`` materialized from ``planar``, ``actions.continuous`` defaulted to ``velocity_limits``, ``overrides`` applied, and the planner limits clamped to ``limits`` on every axis, a clamp noted unless an override of ``limits`` caused it."""
     for path in overrides:
         head, _, rest = path.partition('.')
         section = rest.partition('.')[0]
@@ -433,6 +433,11 @@ def normalize_mobile(data: dict[str, typing.Any], overrides: typing.Mapping[str,
         if planner not in out and isinstance(declared, dict) and isinstance(declared.get(section), dict):
             out[planner] = copy.deepcopy(declared[section])
     actions = out.get('actions')
+    continuous = actions.get('continuous') if isinstance(actions, dict) else None
+    if 'velocity_limits' not in out and isinstance(continuous, dict) and {'linear', 'angular'} <= set(continuous):
+        out['velocity_limits'] = copy.deepcopy(continuous)
+        if notes is not None:
+            notes.append("no velocity_limits, the controllers plan at actions.continuous")
     if isinstance(actions, dict) and 'continuous' not in actions and isinstance(out.get('velocity_limits'), dict):
         envelope = {axis: Range.from_value(value, f'velocity_limits.{axis}') for axis, value in out['velocity_limits'].items()}
         out['actions'] = {**actions, 'continuous': {axis: {'min': bound.min, 'max': bound.max} for axis, bound in envelope.items()}}

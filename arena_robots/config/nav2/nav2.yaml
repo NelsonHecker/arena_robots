@@ -392,13 +392,13 @@ velocity_smoother:
     scale_velocities: false
     feedback: "OPEN_LOOP"
     max_velocity:
-      - ${max_linear_vel:-0.5}
+      - ${max_linear_vel}
       - ${max_lateral_vel:-0.0}
-      - ${max_angular_vel:-1.5}
+      - ${max_angular_vel}
     min_velocity:
-      - ${min_linear_vel:--0.5}
+      - ${min_linear_vel}
       - ${min_lateral_vel:-0.0}
-      - ${min_angular_vel:--1.5}
+      - ${min_angular_vel}
     max_accel:
       - ${linear_acc:-2.5}
       - ${lateral_acc:-0.0}
