@@ -3,11 +3,11 @@ controller_plugins:
 controller_plugins_dict:
  FollowPath:
    plugin: "nav2_mppi_controller::MPPIController"
-   time_steps: 56
+   time_steps: ${mppi_time_steps:-56}
    model_dt: 0.1
    batch_size: 2000
-   vx_std: 0.2
-   vy_std: 0.2
+   vx_std: ${mppi_v_std:-0.2}
+   vy_std: ${mppi_v_std:-0.2}
    wz_std: 0.4
    vx_max: ${max_linear_vel:-0.5}
    vx_min: ${min_linear_vel:--0.35}
@@ -18,7 +18,7 @@ controller_plugins_dict:
    ay_max: ${lateral_acc:-3.0}
    az_max: ${angular_acc:-3.5}
    iteration_count: 1
-   prune_distance: 1.7
+   prune_distance: ${mppi_prune_distance:-1.7}
    transform_tolerance: 0.1
    temperature: 0.3
    gamma: 0.015

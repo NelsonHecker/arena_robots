@@ -24,6 +24,10 @@ _TYPE_TO_NAV2: dict[str, str] = {
 _DEFAULT_LIDAR_RANGE = 10.0
 
 CLEARANCE_MARGIN = 0.25  # m
+MPPI_TIME_STEPS = 56
+MPPI_MIN_PRUNE_DISTANCE = 1.7  # m
+MPPI_VX_STD = 0.2  # m/s
+COSTMAP_EDGE_MARGIN = 0.5  # m
 
 _CLEARING_SUFFIX = "_clearing"
 _VOLUMETRIC_MAX_OBSTACLE_HEIGHT = 0.8
@@ -337,10 +341,30 @@ def motion_model(mobile: MobileSpec) -> str:
     return 'Ackermann' if mobile.min_turning_radius > 0.0 else 'DiffDrive'
 
 
+def mppi_speed_params(mobile: MobileSpec, nav2_params: dict[str, typing.Any]) -> dict[str, typing.Any]:
+    """MPPI horizon, path length and speed sampling that reach the base's top speed inside the local costmap, empty for a base without one."""
+    vel = mobile.velocity_limits
+    if vel is None:
+        return {}
+    speed = max(abs(bound) for axis in (vel.linear, vel.lateral) if axis is not None for bound in (axis.min, axis.max))
+    if speed <= 0.0:
+        return {}
+    period = 1.0 / float(nav2_params['controller_server']['ros__parameters']['controller_frequency'])
+    costmap = nav2_params['local_costmap']['local_costmap']['ros__parameters']
+    reach = min(float(costmap['width']), float(costmap['height'])) / 2.0 - COSTMAP_EDGE_MARGIN
+    steps = max(1, min(MPPI_TIME_STEPS, math.floor(reach / (speed * period) + 1e-9)))
+    return {
+        'mppi_time_steps': steps,
+        'mppi_prune_distance': max(MPPI_MIN_PRUNE_DISTANCE, speed * steps * period),
+        'mppi_v_std': MPPI_VX_STD * math.sqrt(max(1.0, speed)),
+    }
+
+
 class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
     """Emit controller-agnostic velocity/acceleration keys from the top-level
     ``velocity_limits``/``acceleration_limits`` in the mobile section of caps.yaml, the
-    ``motion_model`` of the base and the ``turning_radius`` of a car-like one.
+    ``motion_model`` of the base, the ``turning_radius`` of a car-like one and, given the nav2 params,
+    the keys of `mppi_speed_params`.
 
     These are the planner envelope (what nav2 may sample), not the hardware
     envelope (motor firmware / ``diff_drive_controller`` clip downstream).
@@ -351,9 +375,10 @@ class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
     and hardcode the literal instead.
     """
 
-    def __init__(self, mobile_path: launch.SomeSubstitutionsType):
+    def __init__(self, mobile_path: launch.SomeSubstitutionsType, nav2_params: launch.SomeSubstitutionsType | None = None):
         super().__init__(path=[], default={}, substitute=False)
         self._path = launch.utilities.normalize_to_list_of_substitutions(mobile_path)
+        self._nav2_params = None if nav2_params is None else launch.utilities.normalize_to_list_of_substitutions(nav2_params)
 
     def perform(self, context: launch.LaunchContext) -> str:
         path_str = launch.utilities.perform_substitutions(context, self._path)
@@ -371,6 +396,10 @@ class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
             if vel.lateral is not None:
                 out['min_lateral_vel'] = vel.lateral.min
                 out['max_lateral_vel'] = vel.lateral.max
+
+        if self._nav2_params is not None:
+            with open(launch.utilities.perform_substitutions(context, self._nav2_params)) as f:
+                out.update(mppi_speed_params(mobile, yaml.safe_load(f)))
 
         acc = mobile.acceleration_limits
         if acc is not None:

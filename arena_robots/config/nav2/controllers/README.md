@@ -26,8 +26,10 @@ what differs from the defaults. Two common shapes:
 
 Robot kinematics, frames, and namespace reach the config through `${...}` substitutions
 the adapter emits (see `Nav2KinematicsDerivedYAML` / `Nav2CollisionDerivedYAML`):
-velocity and acceleration limits, `${motion_model}` (`Omni`, `Ackermann` or `DiffDrive`)
-and, for a car-like robot only, `${turning_radius}`.
+velocity and acceleration limits, `${motion_model}` (`Omni`, `Ackermann` or `DiffDrive`),
+for a car-like robot only `${turning_radius}`, and the horizon, path length and speed
+sampling MPPI needs to reach the robot's top speed (`${mppi_time_steps}`,
+`${mppi_prune_distance}`, `${mppi_v_std}`).
 
 ### `controller.launch.py` (optional side-car)
 

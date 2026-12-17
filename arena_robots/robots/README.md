@@ -232,7 +232,11 @@ controller YAML. The same substitution emits `${motion_model}`, MPPI's motion
 model (`Omni` when `is_holonomic`, `Ackermann` when `min_turning_radius` is
 above 0, else `DiffDrive`), and for a car-like base `${turning_radius}`, the
 `min_turning_radius` that MPPI's Ackermann constraint and the Smac Hybrid
-planner turn at. The velocity smoother reads its lateral entries from
+planner turn at. MPPI also gets `${mppi_time_steps}`, `${mppi_prune_distance}` and
+`${mppi_v_std}` from the top speed (`mppi_speed_params` in `nav2.py`): it drives no
+faster than the pruned path over the horizon, so the path covers top speed times the
+horizon, the horizon shortens from 5.6 s until that fits the local costmap, and the
+speed sampling widens above 1 m/s. The velocity smoother reads its lateral entries from
 `max_lateral_vel`, `min_lateral_vel`, `lateral_acc` and `lateral_decel`, 0 for a
 robot whose `velocity_limits` have no `lateral` (`lateral_acc` is the linear
 acceleration when only the velocity is lateral). The HATEB footprint model takes
