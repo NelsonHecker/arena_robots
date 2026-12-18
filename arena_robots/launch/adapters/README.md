@@ -43,13 +43,14 @@ no scans and publishes no TF, and the simulator keeps `map -> odom`. Nav2's life
 manager brings `slam_toolbox` up before the costmaps, and its absolute `/map` and
 `/map_metadata` are remapped into the robot's namespace.
 
-`composition` picks the processes of the nav2 servers (`robot.mobile.nav2.composition:=true`). `false` (default)
-runs each server and the lifecycle manager in its own process. `true` loads them as components of one
-`nav2_container` per robot ([`src/nav2_container.cpp`](../../src/nav2_container.cpp)), each with its own executor
-thread, under the same node names, topics, remaps, parameters and log levels. The container never unloads a plugin
-library, since nav2 servers destroy plugin objects after their library would be gone. `slam_toolbox` stays a
-separate process. Turn it on for many envs in one runtime, where it saves 9 processes per robot. It costs fault
-isolation: one dying nav2 node stops all nav2 nodes of that robot, and nothing restarts them.
+`composition` picks the processes of the nav2 servers. `true` (default) loads them and the lifecycle manager as
+components of one `nav2_container` per robot ([`src/nav2_container.cpp`](../../src/nav2_container.cpp)), each with
+its own executor thread. `false` (`robot.mobile.nav2.composition:=false`) runs each in its own process, under the
+same node names, topics, remaps, parameters and log levels. The container never unloads a plugin library, since
+nav2 servers destroy plugin objects after their library would be gone. `slam_toolbox` stays a separate process.
+One container saves 9 processes per robot, which counts most with many envs in one runtime. It costs fault
+isolation: one dying nav2 node stops all nav2 nodes of that robot, and nothing restarts them. The lone
+`planner_server` of `global_planner:=nav2/<kind>` always runs in its own process.
 
 Velocity commands run through a chain of stamped topics inside nav2
 (`enable_stamped_cmd_vel` in [`nav2.yaml`](../../config/nav2/nav2.yaml)):

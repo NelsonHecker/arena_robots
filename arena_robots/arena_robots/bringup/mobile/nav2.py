@@ -63,7 +63,7 @@ class Nav2Bringup(Bringup):
         params_overlay: str = "",
         agent: str = "",
         mapping: str = "static",
-        composition: bool | str = False,
+        composition: bool | str = True,
         **_: object,
     ) -> dict[str, str]:
         """The arguments of `nav2.launch.py`."""
