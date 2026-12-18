@@ -86,15 +86,20 @@ class TestNav2LaunchActions:
 
     def test_planner_arg_forwarded(self):
         b = self._make_bringup()
-        actions = b._launch_actions(global_planner="NavFn")
+        actions = b._launch_actions(planner="NavFn")
         args = dict(actions[0].launch_arguments)
         assert args["global_planner"] == "NavFn"
 
-    def test_local_planner_arg_forwarded(self):
+    def test_controller_arg_forwarded(self):
         b = self._make_bringup()
-        actions = b._launch_actions(local_planner="TEB")
+        actions = b._launch_actions(controller="TEB")
         args = dict(actions[0].launch_arguments)
         assert args["local_planner"] == "TEB"
+
+    @pytest.mark.parametrize(("old", "launch_arg"), [("global_planner", "global_planner"), ("local_planner", "local_planner")])
+    def test_an_old_setting_name_still_reaches_the_launch(self, old: str, launch_arg: str) -> None:
+        args = dict(self._make_bringup()._launch_actions(**{old: "TEB"})[0].launch_arguments)
+        assert args[launch_arg] == "TEB"
 
     def test_inter_planner_arg_forwarded(self):
         b = self._make_bringup()
@@ -145,27 +150,27 @@ class TestNav2RosnavRlAgent:
 
     def test_agent_kwarg_forwarded(self, temp_robot_dir: Callable[..., Path]) -> None:
         b = self._make_bringup(temp_robot_dir, {"odom_frame": "odom"})
-        actions = b._launch_actions(local_planner="rosnav_rl", agent="my_agent")
+        actions = b._launch_actions(controller="rosnav_rl", agent="my_agent")
         assert dict(actions[0].launch_arguments)["agent"] == "my_agent"
 
     def test_agent_from_mobile_cap(self, temp_robot_dir: Callable[..., Path]) -> None:
         b = self._make_bringup(temp_robot_dir, {"odom_frame": "odom", "rosnav_rl": {"agent": "cap_agent"}})
-        actions = b._launch_actions(local_planner="rosnav_rl")
+        actions = b._launch_actions(controller="rosnav_rl")
         assert dict(actions[0].launch_arguments)["agent"] == "cap_agent"
 
     def test_agent_kwarg_overrides_mobile_cap(self, temp_robot_dir: Callable[..., Path]) -> None:
         b = self._make_bringup(temp_robot_dir, {"odom_frame": "odom", "rosnav_rl": {"agent": "cap_agent"}})
-        actions = b._launch_actions(local_planner="rosnav_rl", agent="cli_agent")
+        actions = b._launch_actions(controller="rosnav_rl", agent="cli_agent")
         assert dict(actions[0].launch_arguments)["agent"] == "cli_agent"
 
     def test_rosnav_rl_without_agent_raises(self, temp_robot_dir: Callable[..., Path]) -> None:
         b = self._make_bringup(temp_robot_dir, {"odom_frame": "odom"})
         with pytest.raises(ValueError, match="robot.mobile.agent"):
-            b._launch_actions(local_planner="rosnav_rl")
+            b._launch_actions(controller="rosnav_rl")
 
-    def test_other_local_planner_without_agent(self, temp_robot_dir: Callable[..., Path]) -> None:
+    def test_other_controller_without_agent(self, temp_robot_dir: Callable[..., Path]) -> None:
         b = self._make_bringup(temp_robot_dir, {"odom_frame": "odom"})
-        actions = b._launch_actions(local_planner="mppi")
+        actions = b._launch_actions(controller="mppi")
         assert dict(actions[0].launch_arguments)["agent"] == ""
 
 

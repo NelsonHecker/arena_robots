@@ -5,7 +5,7 @@ import json
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import attrs
 import yaml
@@ -78,7 +78,7 @@ class Bringup(ABC):
         return self.request.caps_of(self.robot)
 
     @classmethod
-    def canonical(cls, settings: Mapping[str, object]) -> tuple[dict[str, object], list[str]]:
+    def canonical(cls, settings: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
         """The settings under their current names, the current name winning, and the deprecated names used."""
         out = {key: value for key, value in settings.items() if key not in cls.renamed}
         used = [key for key in settings if key in cls.renamed]

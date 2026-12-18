@@ -105,7 +105,7 @@ class Nav2Bringup(Bringup):
         }
 
     def _launch_actions(self, **kwargs: typing.Any) -> list[Action]:
-        arguments = self._launch_arguments(**kwargs)
+        arguments = self._launch_arguments(**self.canonical(kwargs)[0])
         launch_file = PathJoinSubstitution(
             [
                 FindPackageShare("arena_robots"),
@@ -128,7 +128,7 @@ class Nav2Bringup(Bringup):
     def helpers(self, **kwargs: typing.Any) -> list[Helper]:
         from arena_robots.nav2 import nav2_parameter_file, nav2_substitutions
 
-        arguments = self._launch_arguments(**kwargs)
+        arguments = self._launch_arguments(**self.canonical(kwargs)[0])
         substitutions = nav2_substitutions(
             **{
                 name: arguments[name]
